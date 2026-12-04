@@ -380,11 +380,27 @@ class GPUTools():
             #plain nvdec renders straight from cuda memory - this one needs it
             return {"hwdec":"nvdec", "gpu-hwdec-interop":"cuda"}
         if GPUTools.hasMesaGpu():
-            #vaapi-copy is the one hw path that engages inside a GL FBO
+            #vaapi renders from the dmabuf - needs an EGL context, see QT_XCB_GL_INTEGRATION
             Log.info("Intel/AMD detected - vaapi")
-            return {"hwdec":"vaapi-copy,no", "gpu-hwdec-interop":"no"}
+            return {"hwdec":"vaapi,no", "gpu-hwdec-interop":"vaapi"}
         Log.info("No known GPU - software decoding")
         return {"hwdec":"no", "gpu-hwdec-interop":"no"}
+
+    #whether gpuArgs will pick vaapi, whose dmabuf interop needs an EGL GL context.
+    #Same branch order as gpuArgs - a hybrid box resolves to nvdec, not vaapi.
+    @staticmethod
+    def needsEglContext(isVirtual=False):
+        if isVirtual or GPUTools.isVirtualGpu():
+            return False
+        if GPUTools.hasNvidiaDriver():
+            return False
+        return GPUTools.hasMesaGpu()
+
+    #first DRM render node, or None - the fd vaapi's drm route needs
+    @staticmethod
+    def renderNode():
+        nodes = sorted(glob.glob(GPUTools.RENDER_NODE_GLOB))
+        return nodes[0] if nodes else None
 
     '''
     The ffmpeg arguments that encode h264 on this machine's GPU, or None if

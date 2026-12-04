@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import QApplication, QWidget
 import json
 from PyQt6.QtCore import Qt
 from datetime import timedelta
-from FFMPEGTools import  FFStreamProbe,  OSTools, ConfigAccessor, FFmpegVersion
+from FFMPEGTools import  FFStreamProbe,  OSTools, ConfigAccessor, FFmpegVersion, GPUTools
 from Cutter import FFMPEGCutter,CuttingConfig,VCCutter
 import FFMPEGTools 
 import Cutter
@@ -1915,6 +1915,9 @@ def main():
         if de not in OSTools.QT_DESKTOPS:        
             OSTools().setGTKEnvironment()
             Log.info("GTK based - switched to QT_QPA_PLATFORM = xcb" )
+        if GPUTools.needsEglContext(res["virtual"]):
+            OSTools().setEnv('QT_XCB_GL_INTEGRATION', 'xcb_egl')  # vaapi dmabuf interop needs EGL
+            Log.info("vaapi zero-copy - switched to EGL context")
 
         app = QApplication(argv)
         # Set the application name (this sets WM_CLASS)

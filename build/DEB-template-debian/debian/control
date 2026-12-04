@@ -11,7 +11,7 @@ Rules-Requires-Root: no
 
 Package: videocut
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, python3, python3-pyqt6, python3-pil, @xlibsx@
+Depends: ${shlibs:Depends}, ${misc:Depends}, python3, python3-pyqt6, qt6-svg-plugins, python3-pil, @xlibsx@
 Description: fast and lossless video cutter for mp2, mp4, mkv, av1 and more
  VideoCut is an MP2/MP4 cutter for Linux built on mpv and ffmpeg. Cutting
  is lossless by default: the target file is remuxed at the nearest

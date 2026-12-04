@@ -1,15 +1,15 @@
 Source: videocut
-Maintainer: kanehekili <kanehekili.media@gmail.com>
+Maintainer: Kanehekili <kanehekili.media@gmail.com>
 Section: video
 Priority: optional
-Build-Depends: debhelper, libc6-dev, libavcodec-dev, libavformat-dev
-Standards-Version: 3.0.0
+Build-Depends: debhelper-compat (= 13), libc6-dev, libavcodec-dev, libavformat-dev
+Standards-Version: 4.6.2
+Homepage: https://github.com/kanehekili/VideoCut
+Rules-Requires-Root: no
 
-
-
+Package: videocut
 Architecture: amd64 arm64 armhf
 Depends: @xlibsx@, ${shlibs:Depends}, ${misc:Depends}
-Description: Fast and lossless videocutter for mp2,mp4,mkv,av-1 and more 
+Description: Fast and lossless videocutter for mp2,mp4,mkv,av-1 and more
 Section: video
-Package: videocut
 Priority: optional

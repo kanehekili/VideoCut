@@ -62,6 +62,7 @@ class VideoGLWidget(QOpenGLWidget):
         QOpenGLWidget.__init__(self,parent)
         self.mpv=mpv
         self.ctx = None
+        self._renderNode = None
         self._defaultHeight = 518  #ratio 16:9
         self._defaultWidth = 921 
         self.onMVPGLUpdate.connect(self.__update)
@@ -76,16 +77,29 @@ class VideoGLWidget(QOpenGLWidget):
             return
         addr_c = MpvGlGetProcAddressFn(get_proc_addr)
         self.makeCurrent()        
-        params = {'get_proc_address': addr_c}
-        self.ctx = MpvRenderContext(self.mpv,
-                                    'opengl',
-                                    opengl_init_params=params)
+        kwArgs = {'opengl_init_params': {'get_proc_address': addr_c}}
+        hwdec = self.mpv.hwdec
+        if isinstance(hwdec, (list, tuple)):
+            hwdec = ",".join(hwdec)
+        #the render API has no VA display - vaapi's drm route takes the render node fd
+        if hwdec.startswith('vaapi'):
+            try:
+                self._renderNode = open(GPUTools.renderNode(), 'rb+', buffering=0)
+                kwArgs['drm_display_v2'] = {'crtc_id':-1, 'connector_id':-1,
+                    'atomic_request_ptr':None, 'render_fd':self._renderNode.fileno()}
+            except (OSError, TypeError):
+                Log.info("no readable render node - vaapi-copy instead")
+                self.mpv.hwdec = "vaapi-copy,no"
+        self.ctx = MpvRenderContext(self.mpv, 'opengl', **kwArgs)
         self.ctx.update_cb = self.on_update
 
     def shutdown(self):
         if self.ctx is not None:
             self.ctx.free()
             self.ctx = None
+        if self._renderNode:
+            self._renderNode.close()
+            self._renderNode = None
 
     def resizeGL(self, w, h):
         self._opengl_fbo = True
@@ -286,6 +300,12 @@ class MpvPlayer():
         self.mediaPlayer.observe_property("eof-reached",self._onPlayEnd)
         #mostly wrong: self.mediaPlayer.observe_property("estimated-frame-count",self._onFramecount)
         self.mediaPlayer.observe_property("video-frame-info",self._onFrameInfo)
+        self.mediaPlayer.observe_property("hwdec-current",self._onHwdecChanged)
+
+    def _onHwdecChanged(self,_name,value):
+        """the decoder actually in use - mpv falls back on its own, silently"""
+        if value:  # None on load and teardown, twice per file
+            Log.info("Decoder: %s", "software" if value == 'no' else value)
         
   
     def open(self,filePath):
