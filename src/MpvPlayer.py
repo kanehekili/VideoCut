@@ -390,8 +390,11 @@ class MpvPlayer():
     def calcPosition(self,frameNumber):
         return frameNumber/self.fps
   
+    #the per stream lookback, 0.1 unless tweakTansportStreamSettings or tweakMPG
+    #raised it. Forcing 0.1 here left mpegts seeking with the value the tweak
+    #exists to avoid: the frame step then does not move at all on long GOPs.
     def __demuxFast(self):
-        self.mediaPlayer.hr_seek_demuxer_offset=0.1
+        self.mediaPlayer.hr_seek_demuxer_offset=self._demuxOffset
     
     def __demuxReset(self):
         self.mediaPlayer.hr_seek_demuxer_offset=self._demuxOffset
@@ -788,12 +791,18 @@ class MpvPlayer():
         Log.info("Transport stream. Setting seek offset to high and interlacing: %d"%(isInterlaced))
         self._demuxOffset=1.5#Solution for mpegts seek
         self._isTransportStream=True #its seeking needs extras - see _seekPreviousKeyFrame
-        if isInterlaced:
-            self.mediaPlayer.deinterlace="yes"
- 
+
+    #set for every file: in GL mode one mpv serves the whole session, so a
+    #property left on the previous file stays on
+    def setDeinterlace(self,isInterlaced):
+        self.mediaPlayer.deinterlace="yes" if isInterlaced else "no"
+
     def tweakUHD(self):
         Log.info("UHD, set stream size")
-        self.mediaPlayer.stream_buffer_size='255MiB' 
+        self.mediaPlayer.stream_buffer_size='255MiB'
+
+    def resetStreamBuffer(self):
+        self.mediaPlayer.stream_buffer_size='128KiB'#mpv default
  
     def tweakVC1(self):
         Log.info("Set VC1 codec in MPV explictly")
@@ -944,10 +953,13 @@ class MpvPlugin():
         videoInfo = streamData.getVideoStream() 
         isUHD = float(videoInfo.getWidth())>3000.0
         interlaced = streamData.interlaced
+        self.player.setDeinterlace(interlaced)
         if streamData.isTransportStream() or interlaced:
-            self.player.tweakTansportStreamSettings(interlaced)  
+            self.player.tweakTansportStreamSettings(interlaced)
         if isUHD:
-            self.player.tweakUHD() 
+            self.player.tweakUHD()
+        else:
+            self.player.resetStreamBuffer()
         if streamData.isVC1Codec():
             self.player.tweakVC1()
             #only VC1 misassociates timestamps when the first packet yields no frame
@@ -1007,12 +1019,13 @@ class MpvPlugin():
     def enqueueFrame(self,frameNumber): #Slider stuff
         self.sliderThread.seekTo(frameNumber)
 
-    #spinbutton +cutEntry   
+    #spinbutton +cutEntry - the slider's absolute path, in the slider thread.
+    #A relative step derived from the current position repeats its own error:
+    #the first goto after opening an mpegts landed ~50 frames off and the next
+    #one, starting close by, corrected it. Seeking here must not run in the main
+    #thread either - it blocks mpv's render callback.
     def setFrameDirect(self,frameNumber):
-        delta = int(frameNumber-self.player.getCurrentFrameNumber())
-        #print(f"curr:{x} delta:{delta} target:{frameNumber}")
-        if delta != 0:
-            self.player.seekStep(delta)
+        self.enqueueFrame(frameNumber)
         
     #dial
     def onDial(self,pos):

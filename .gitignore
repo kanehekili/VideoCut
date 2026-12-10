@@ -3,5 +3,6 @@
 /dist/
 /.gradle/
 *.pyc
+*.o
 *.log
 *.log.*.gz

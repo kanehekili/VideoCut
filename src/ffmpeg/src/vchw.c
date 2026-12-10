@@ -29,6 +29,7 @@ static int hwChosenMode = -1;
 static short hwChosenLowPower;
 static short hwQuiet;          //set while the decoder only probes the encoder
 static char hwEncName[80];     //the encoder that opened, empty while software
+static short hwDecUsedSurface; //a frame really arrived as a hardware surface
 static short hwPipelineReported;
 static short hwEncFailReported;
 
@@ -692,28 +693,41 @@ static enum AVPixelFormat _downloadFormat(enum AVPixelFormat wantFmt){
 }
 
 /*
- * What the run really does, once, at the first frame. Earlier is guesswork:
+ * What the run really does, recorded at the first frame. Earlier is guesswork:
  * the decoder may accept the surface format and still fail to initialise its
  * hwaccel, and whether anything is copied only follows from both halves.
- * Silent when both run in software - that was logged where it was decided.
+ * vcHwReportPipeline prints it once the run is through.
  */
-static void _reportPipeline(short isSurface){
-    if (hwPipelineReported || hwQuiet || context.hwMode == HW_NONE)
-        return;
-    if (!isSurface && !hwEncName[0])
+static void _notePipeline(short isSurface){
+    if (hwPipelineReported || hwQuiet)
         return;
     hwPipelineReported = 1;
-    av_log(NULL, AV_LOG_INFO,"Hardware: decode %s, encode %s%s\n",
-           isSurface ? av_get_pix_fmt_name(hwDecFmt) : "software",
+    hwDecUsedSurface = isSurface;
+}
+
+/*
+ * One line per run naming what was used, not what was available. Called after
+ * the mux, because the fast cut and the split never reach a frame at all.
+ */
+void vcHwReportPipeline(void){
+    if (context.muxMode == MODE_FAST || context.muxMode == MODE_SPLIT){
+        av_log(NULL, AV_LOG_INFO,"\nPipeline: stream copy - nothing decoded or encoded\n");
+        return;
+    }
+    if (context.muxMode != MODE_TRANSCODE && context.muxMode != MODE_SMART)
+        return;//the dump modes list packets, they cut nothing
+    av_log(NULL, AV_LOG_INFO,"\nPipeline: decode %s, encode %s%s\n",
+           hwDecUsedSurface ? av_get_pix_fmt_name(hwDecFmt) : "software",
            hwEncName[0] ? hwEncName : "software",
-           (isSurface && hwIsSurfaceBased) ? " (zero copy)" : "");
+           context.muxMode == MODE_SMART ? " (boundary GOPs only)" :
+           (hwDecUsedSurface && hwIsSurfaceBased) ? " (zero copy)" : "");
 }
 
 int vcHwPrepareFrame(AVFrame *in, enum AVPixelFormat wantFmt, AVFrame **out){
     int ret;
     short isSurface = hwDecFmt != AV_PIX_FMT_NONE && in->format == hwDecFmt;
 
-    _reportPipeline(isSurface);
+    _notePipeline(isSurface);
 
     if (isSurface && hwIsSurfaceBased){
         *out = in;
@@ -779,5 +793,6 @@ void vcHwClose(void){
     hwQuiet = 0;
     hwEncName[0] = 0;
     hwPipelineReported = 0;
+    hwDecUsedSurface = 0;
     hwEncFailReported = 0;
 }

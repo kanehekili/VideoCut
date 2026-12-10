@@ -35,9 +35,11 @@ def timedeltaToFFMPEGString(deltaTime):
     return '%s:%s:%s.%s' % (ho, mo, so, mso)
 
 
+#rounded, not truncated: dropping the sub-millisecond part moved a cut a whole
+#frame whenever the mark sat just above a frame boundary (mpeg2 grid, 0.6ms)
 def timedeltaToString2(deltaTime):
-    ms = int(deltaTime.microseconds / 1000)
-    s = deltaTime.seconds
+    total = int(round(deltaTime.total_seconds() * 1000))
+    s, ms = divmod(total, 1000)
     so = str(s).rjust(2, '0')
     mso = str(ms).rjust(3, '0')
     return '%s.%s' % (so, mso)
@@ -637,7 +639,12 @@ class VCCutter():
         except:
             if len(text) > 5:
                 aLine= text.rstrip()
-                print ("<" + aLine )  
+                print ("<" + aLine )
+                #what the cut really used - the progress output carries no
+                #newline, so the marker can sit anywhere in the line
+                marker = aLine.find("Pipeline:")
+                if marker >= 0:
+                    Log.info("%s", aLine[marker:])
                 if "Err:" in aLine:
                     Log.debug(">%s", aLine)
                     if not "muxing" in aLine: 

@@ -65,10 +65,10 @@ The src directory contains a makefile. Run:
     make dev      - development build (-O2 -g -fanalyzer)
     make clean    - remove build artifacts
 
-make builds both binaries and copies them into ffmpeg/bin. To build a single one:
+make builds remux6 and copies it into ffmpeg/bin. remux5 is kept for reference
+and is not part of "all" - build it explicitly if ever needed:
 
     make ../bin/remux5
-    make ../bin/remux6
 
 On Debian/Ubuntu the following packages are required:
 

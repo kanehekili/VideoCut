@@ -368,6 +368,7 @@ int main(int argc, char **argv)
 
     if (ret)
         av_write_trailer(context.ofmt_ctx);
+    vcHwReportPipeline();
     return shutDown(0);
 } 
 

@@ -502,8 +502,8 @@ class Remux6CutTest(unittest.TestCase):
         if res.returncode != 0:
             self.skipTest('-r unavailable here')
         self.assertGreater(len(framemd5(out)), 1, '-a auto produced no packets')
-        self.assertTrue('Hardware: ' in res.stdout or 'No hardware encoder' in res.stdout,
-                        'neither hardware use nor the fallback was reported')
+        self.assertIn('Pipeline: ', res.stdout,
+                      'the run did not report what it used')
         #whichever path ran, the result must decode
         self.assertLessEqual(decodeErrors(out), decodeErrors(self.cut(
             self.r6, 'h264.ts', 'mkv', ['-s', '1.0,3.0', '-r'], 'hwb')[1]) + 2)
@@ -518,10 +518,12 @@ class Remux6CutTest(unittest.TestCase):
                             ['-s', '1.0,3.0', '-r', '-a', 'auto'], 'hwc')
         if res.returncode != 0:
             self.skipTest('-r unavailable here')
-        #one line names both halves; it is absent when neither ran on the GPU
-        hw = [ln for ln in res.stdout.splitlines() if ln.startswith('Hardware: ')]
-        decodeOnGpu = bool(hw) and 'decode software' not in hw[0]
-        encodeOnGpu = bool(hw) and 'encode software' not in hw[0]
+        #one line names both halves, software included - so it is always there
+        hw = [ln for ln in res.stdout.splitlines() if 'Pipeline: ' in ln]
+        self.assertEqual(len(hw), 1, 'expected one Pipeline line: %s' % res.stdout)
+        self.assertIn('decode', hw[0], '-r must report a decode half: %s' % hw[0])
+        decodeOnGpu = 'decode software' not in hw[0]
+        encodeOnGpu = 'encode software' not in hw[0]
         self.assertFalse(decodeOnGpu and not encodeOnGpu,
                          'hardware decode with a software encoder is slower than '
                          'all-software and must not be chosen: %s' % (hw or res.stdout))
@@ -540,13 +542,32 @@ class Remux6CutTest(unittest.TestCase):
             if res.returncode != 0:
                 self.skipTest('-r unavailable here')
             lines = res.stdout.splitlines()
-            for text in ('Hardware: ', 'Probing hardware', 'Hardware encoder',
+            #one line per run naming what was used; it reports the software
+            #case too, so it must be there exactly once, not "at most once"
+            pipeline = [ln for ln in lines if 'Pipeline:' in ln]
+            self.assertEqual(len(pipeline), 1,
+                             '%s: expected one Pipeline line, got %r' % (tag, pipeline))
+            if tag == 'swr':
+                self.assertIn('decode software, encode software', pipeline[0])
+            for text in ('Pipeline: ', 'Probing hardware', 'Hardware encoder',
                          'No hardware encoder', 'encoding threads',
                          'Using GLOBAL encode headers'):
                 with self.subTest(tag=tag, line=text):
                     self.assertLessEqual(len([ln for ln in lines if text in ln]), 1,
                                          '%r logged more than once for a three part cut' % text)
             self.assertGreater(len(framemd5(out)), 1)
+
+    def test_pipelineNamesTheStreamCopy(self):
+        """The fast cut and the split decode nothing, so they never reach the
+        frame loop where the hardware decision is recorded. They still have to
+        say what they did - a silent run used to be indistinguishable from a
+        run that quietly dropped to software."""
+        for tag, args in (('pipefast', ['-s', '1.0,3.0']),
+                          ('pipesplit', ['-s', '1.0,3.0', '-c'])):
+            res, __ = self.cut(self.r6, 'h264.ts', 'mkv', args, tag)
+            with self.subTest(tag=tag):
+                self.assertEqual(res.returncode, 0, res.stdout)
+                self.assertIn('Pipeline: stream copy', res.stdout)
 
     def test_badHardwareArgumentIsRejected(self):
         """a typo must not silently mean "no hardware" - that would hide it"""

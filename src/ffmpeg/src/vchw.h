@@ -79,6 +79,9 @@ int vcHwActive(void);
  */
 int vcHwIsSurface(const AVFrame *f);
 
+/* one line naming what the run used: stream copy, software, or the hardware */
+void vcHwReportPipeline(void);
+
 void vcHwClose(void);
 
 #endif

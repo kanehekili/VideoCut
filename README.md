@@ -162,6 +162,16 @@ sudo dnf python3-qt6 ffmpeg python3-pillow-qt mpv-libs.x86_64
 * you may now remove that download directory.
 * logs can be found in the user home ".config/VideoCut" folder
 
+### Running a clone from the sources
+No binary is shipped or committed, so a fresh clone has none. The muxer (remux6) has to be compiled once:
+
+```
+git clone https://github.com/kanehekili/VideoCut
+cd VideoCut
+make -C src/ffmpeg/src
+```
+That puts the binary into `src/ffmpeg/bin/remux6`, which is where VideoCut looks for it - no install needed, start the app with `python3 src/VideoCut.py` or from your IDE. Needs make, gcc and the ffmpeg headers (Debian/Ubuntu: libavcodec-dev libavformat-dev libavutil-dev, Arch: base-devel ffmpeg). Without it the app still runs, but the "VideoCut Muxer" switch stays off and ffmpeg does the cutting.
+
 ### How to remove
 * Open a terminal
 * execute `sudo /opt/videocut/uninstall.sh`
