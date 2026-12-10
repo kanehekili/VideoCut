@@ -1,0 +1,48 @@
+rootProject.name = "videocut"
+
+// ── Release config ────────────────────────────────────────────────────────────
+// Edit version / pkgrelease here, then run:  gradle build_all
+gradle.ext.version    = "4.0.0"
+gradle.ext.pkgrelease = "1"
+
+// ── Target distros ────────────────────────────────────────────────────────────
+// Add / remove ubuN entries to change Ubuntu targets.
+// "arch" drives the AUR package and the direct-install tarball.
+// "debian" feeds make_debian_source.py (source-only package, /usr/lib layout).
+// remux6 needs libavcodec 60, hence the ffmpeg 6.0 floor in every dep list.
+gradle.ext.distros = [
+
+    arch: [
+        type:       "arch",
+        libs:       "python-pyqt6, mpv, ffmpeg>=2:6.0, python-pillow",
+        qtplatform: "gtk3",
+    ],
+
+    ubu0: [
+        type:       "ubuntu",
+        codename:   "noble",
+        libs:       "python3, ffmpeg (>= 7:6.0), python3-pyqt6, python3-pil, libmpv2, libqt6svg6",
+        qtplatform: "qt6ct",
+    ],
+
+    ubu1: [
+        type:       "ubuntu",
+        codename:   "resolute",
+        libs:       "python3, ffmpeg (>= 7:6.0), python3-pyqt6, python3-pil, libmpv2, qt6-svg-plugins",
+        qtplatform: "gtk3",
+    ],
+
+    ubu2: [
+        type:       "ubuntu",
+        codename:   "stonking",
+        libs:       "python3, ffmpeg (>= 7:6.0), python3-pyqt6, python3-pil, libmpv2, qt6-svg-plugins",
+        qtplatform: "gtk3",
+    ],
+
+    debian: [
+        type:       "debian",
+        libs:       "ffmpeg (>= 7:6.0), libmpv2",
+        qtplatform: "gtk3",
+    ],
+
+]

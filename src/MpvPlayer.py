@@ -12,6 +12,10 @@ from PyQt6.QtCore import Qt,pyqtSlot,pyqtSignal, QByteArray
 from PyQt6 import QtCore,QtWidgets
 from PyQt6 import QtGui
 from PyQt6.QtOpenGLWidgets import QOpenGLWidget
+try:
+    from PyQt6.QtOpenGL import QOpenGLFramebufferObject
+except ImportError:
+    QOpenGLFramebufferObject = None  #no offscreen render - the other sources remain
 
 from threading import Condition
 import FFMPEGTools,Cutter
@@ -111,6 +115,41 @@ class VideoGLWidget(QOpenGLWidget):
                    'fbo': self.defaultFramebufferObject()}
             self.ctx.render(flip_y=True, opengl_fbo=fbo)
 
+    #runs func with the OSD text and the subtitles out of the picture
+    def _withoutOverlays(self, func):
+        subtitles = self.mpv.sub_visibility
+        self.mpv.sub_visibility = False
+        self.mpv.command('show-text', '', 0)  #drops the picture type letter
+        try:
+            return func()
+        finally:
+            self.mpv.sub_visibility = subtitles
+
+    #the current frame as a QImage, rendered offscreen at the given size
+    def grabFrame(self, width, height):
+        if self.ctx is None or QOpenGLFramebufferObject is None:
+            return None
+        if width < 1 or height < 1:
+            return None
+        return self._withoutOverlays(lambda: self._renderToFbo(width, height))
+
+    def _renderToFbo(self, width, height):
+        self.makeCurrent()
+        fbo = QOpenGLFramebufferObject(QtCore.QSize(width, height))
+        try:
+            self.ctx.render(flip_y=True,
+                            opengl_fbo={'w': width, 'h': height, 'fbo': fbo.handle()})
+            return fbo.toImage()
+        finally:
+            del fbo
+            self.doneCurrent()
+
+    #what the widget shows right now, at widget size - needs no FBO of our own
+    def grabDisplayedFrame(self):
+        if self.ctx is None:
+            return None
+        return self._withoutOverlays(self.grabFramebuffer)
+
     @pyqtSlot()
     def __update(self):
         if self._quiet:
@@ -158,6 +197,7 @@ class MpvPlayer():
         self.mediaPlayer =None
         self.seekLock=Condition()
         self._frameInfoFunc = None
+        self._renderWidget = None
         self._resetState()
     
     def initPlayer(self,container,isVirtual=False):
@@ -279,6 +319,7 @@ class MpvPlayer():
         self._fastSearch=False
         self._keyFrameGop=0.0
         self._isTransportStream=False
+        self._hwdecReported=None
     
     def _hookEvents(self):
         ver = self.mpvVersion()
@@ -304,8 +345,16 @@ class MpvPlayer():
 
     def _onHwdecChanged(self,_name,value):
         """the decoder actually in use - mpv falls back on its own, silently"""
-        if value:  # None on load and teardown, twice per file
-            Log.info("Decoder: %s", "software" if value == 'no' else value)
+        if not value or value == self._hwdecReported: # None on load and teardown, twice per file
+            return
+        self._hwdecReported = value
+        if value == 'no':
+            requested = self.mediaPlayer.hwdec
+            if isinstance(requested, (list, tuple)):
+                requested = ",".join(requested)
+            Log.info("Decoder: software (%s requested)", requested)
+        else:
+            Log.info("Decoder: %s", value)
         
   
     def open(self,filePath):
@@ -540,7 +589,61 @@ class MpvPlayer():
                 return found
             found = pos
 
+    #the GL widget renders our frames - libswscale cannot read a vaapi surface
+    def setRenderWidget(self,widget):
+        self._renderWidget=widget
+
+    #display size of the decoded frame, (0,0) until the first one arrives
+    def videoSize(self):
+        params = self.mediaPlayer.video_out_params or {}
+        return params.get("dw") or 0, params.get("dh") or 0
+
+    #frames the decoder leaves in GPU memory - every copy mode lands in RAM
+    def _isHardwareFrame(self):
+        current = self.mediaPlayer.hwdec_current
+        if not current or current == "no":
+            return False
+        return "copy" not in current
+
+    #every way we have to get pixels, best first. mpv leads wherever it can
+    #deliver: that is the path 15 years of screenshots were taken with
+    def _imageSources(self):
+        if self._renderWidget is None:
+            return [self._mpvScreenshot]
+        fromGL = [lambda: self._renderWidget.grabFrame(*self.videoSize()),
+                  self._renderWidget.grabDisplayedFrame]
+        if self._isHardwareFrame():
+            return fromGL + [self._mpvScreenshot]  #libswscale cannot read the surface
+        return [self._mpvScreenshot] + fromGL
+
     def screenshotImage(self):
+        flat = None
+        for source in self._imageSources():
+            try:
+                image = source()
+            except Exception:
+                Log.exception("screenshot source failed - taking the next one")
+                continue
+            if image is None or image.isNull():
+                continue
+            if not self._isFlatImage(image):
+                return image
+            if flat is None:
+                flat = image  #a black frame is a frame - keep it, but keep looking
+        if flat is None:
+            raise Exception("no screenshot source delivered a picture")
+        return flat
+
+    #a single color all over means the source rendered nothing we can use
+    def _isFlatImage(self, image):
+        stepX = max(1, image.width() // 8)
+        stepY = max(1, image.height() // 8)
+        colors = {image.pixel(x, y)
+                  for x in range(0, image.width(), stepX)
+                  for y in range(0, image.height(), stepY)}
+        return len(colors) < 2
+
+    def _mpvScreenshot(self):
         im=self.mediaPlayer.screenshot_raw(includes="video")
         temp = im.convert('RGBA')
         return QtGui.QImage(
@@ -548,10 +651,9 @@ class MpvPlayer():
         temp.size[0],
         temp.size[1],
         QtGui.QImage.Format.Format_RGBA8888)
-    
+
     def takeScreenShot(self,path):
-        self.mediaPlayer.screenshot_to_file(path,includes="video")
-        return True
+        return self.screenshotImage().save(path)
         
     def _onPropertyChange(self,name,pos):
         pass
@@ -805,6 +907,7 @@ class MpvPlugin():
         self.player= MpvPlayer()
         mpv=self.player.initGLPlayer(self.virtualGPU)
         self.mpvWidget=VideoGLWidget(parent,mpv)
+        self.player.setRenderWidget(self.mpvWidget)
         self.player.connectTo(self.mpvWidget.updateUI) #GL connect
         return self.mpvWidget
     

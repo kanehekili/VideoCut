@@ -1,7 +1,7 @@
 # VideoCut
-Version 3.2.3
+Version 4.0.0
 
-[Download](https://github.com/kanehekili/VideoCut/releases/download/3.2.3/videocut3.2.3.tar)
+[Download](https://github.com/kanehekili/VideoCut/releases/download/4.0.0/videocut4.0.0.tar)
 
 MP2/MP4 Cutter for Linux on base of mpv and ffmpeg. Cutting is lossless, the target file will not be reencoded. 
 
@@ -10,6 +10,8 @@ It can be used for cutting out certain parts of the film. Has been written in co
 Lossless cutting implies not to reencode (decode/encode) the frames. So cutting can only be done at "I-Frames". The library searches for the closest Frame at the given cutting point.
 
 Reencoding is possible for exact cutting as well as converting to different containers and codecs. The precision of the exact cut has been improved in version 3.2.0. 
+
+:book: [What VideoCut can cut](https://kanehekili.de/tech/videocut-what-it-can-cut/) - which cut mode works on which codec, what you can save to, and where the graphics card is used.
 
 VideoCut supports the cutting of subtitles when "Show subtitles"  in the settings dialog is enabled. This flag will display the "first" subtitles stream and will cut all subtitles that have been defined in the "language" dialog.
 
@@ -21,7 +23,7 @@ The current version is written in python3 and uses the qt6 widget kit.
 * Ubuntu 26.04 needs additionally qt6-svg-plugins
   #not working for Ubuntu 18.4: libmpv - use python3-opencv instead
 * Fedora: python3-pillow-qt and mpv-libs.x86_64
-* ffmpeg 3.4 and up
+* ffmpeg 6.0 and up (for older ffmpeg use a 3.x release)
 * python3-pyqt6
 * optional:(legacy) OpenCV 2.4 up to OpenCV 4.x (must be build with ffmpeg - with all its dependencies)
 
@@ -52,13 +54,13 @@ Since version 2.2.x the audio track can be omitted from the target file. (Video 
 ### Limitations
 Using ffmpeg as cutting/joining tool some of the older versions of ffmpeg seem to have problems with syncing audio on avchd (mp4 TS) streams. (see Videocut muxer)
 
-:boom: Only ffmpeg and libavformat versions >=3.4 are supported. 
+:boom: Only ffmpeg and libavformat versions >=6.0 are supported. Older ffmpeg (3.4 up to 5.x) is served by the 3.x releases. 
 
 :boom: Be aware that this tool does not cut exact on frame - except you reencode the whole film.
 
 :boom: Subtitles come in differents flavours: Image and text. A conversion from image subs to text subs is not supported.
 
-:boom: hevc codecs can be reencoded into an mp4 container but not remuxed - neither remux nor ffmpeg work can "copy" that codec. 
+:boom: hevc is cut by copying (fast) or by reencoding the whole span (exact, on the graphics card where one is available). The smart cut is not available for hevc: the splice between a reencoded GOP and the copied run stays visible at any quality setting, so a smart cut falls back to the fast cut. 
 
 :boom: Image subtitles (PGS) are copied as-is. A PGS subtitle stays visible until its "clear" event arrives as a separate packet - if a cut ends while a subtitle is displayed, that clear event is cut off and the subtitle lingers into the next scene until the next subtitle appears. (ffmpeg stream copy behaves the same way.)
 
@@ -66,7 +68,7 @@ Using ffmpeg as cutting/joining tool some of the older versions of ffmpeg seem t
 The fast remux binary doesn't run in a virtual environment, since the ffmpeg libraries used are not available. The ffmpeg blob could be used, if it would be on the /usr/bin path on the host system. Cross OS binary calls tend be a lot slower that in the native environment - so this software is limited to Linux (native or virtualized)
 
 ### Subtitles
-Finalized in Version 1.3.0, improved in Version 2.0.0 and 3.2.0.  Not all containers (e.g. mp4) accept subtitles. A AVCH (h264 TS) Stream with DVB_SUB codec cannot be converted into mp4, so your miles may vary if you change the output container (defined by the file extension)
+Finalized in Version 3.2.0.  Not all containers (e.g. mp4) accept subtitles. A AVCH (h264 TS) Stream with DVB_SUB codec cannot be converted into mp4, so your miles may vary if you change the output container (defined by the file extension)
 
 Since version 3.2.0 the exact cut (reencode) keeps image subtitles (PGS): VC1 sources are reencoded into a mkv container instead of mp4. The subtitle tracks are selected by the languages defined in the "language" dialog (one track per language, the first matching track wins). The first subtitle track in the target is flagged as "default".
 
@@ -149,6 +151,7 @@ sudo dnf python3-qt6 ffmpeg python3-pillow-qt mpv-libs.x86_64
 * Install dependencies (see prerequisites)
 * Download the videocut*.tar from the download link (see above)
 * Extract it to a location that suits you.
+* The tar ships sources only - install.sh compiles the muxer. That needs make, gcc and the ffmpeg headers (Debian/Ubuntu: libavcodec-dev libavformat-dev libavutil-dev, Arch: base-devel ffmpeg)
 * Open a terminal to execute the install.sh file inside the folder with sudo like `sudo ./install.sh`
 * (if you are in the download directory - just an example)
 * The app will be installed in /opt/videocut with a link to /usr/bin. 
@@ -166,13 +169,15 @@ sudo dnf python3-qt6 ffmpeg python3-pillow-qt mpv-libs.x86_64
 ### Still on my list:
 * Multi language support
 * Subtitles: Synthesize a PGS clear display set at the segment tail on each cut. (Not trivial)
-* Fast remux of hevc streams. The libavcodec libs can copy hevc, but remux5 needs to detect hevc keyframes and drop the leading pictures at the cut - similar to the VC1 handling. Until then hevc can only be cut by reencoding.
+* Smart cut for hevc. The fast and the exact cut both work on hevc with remux6; the smart cut is switched off, because the splice between a reencoded GOP and the copied run stays visible at any quality setting.
 
 ### Using ffmpeg instead of Videocut muxer
-remux5 is a c binary based on the libavcodec library, but uses an integrated approach to cut and join videos. It seems to be more precise than the ffmpeg API. It supports reencoding as well. It is activated by default and runs on all threads available. To activate FFMPEG, use the "coggs" icon (or click on the green labels) and deselect "VideoCut Muxer".
+remux6 is a c binary based on the libavcodec library, but uses an integrated approach to cut and join videos. It seems to be more precise than the ffmpeg API. It supports reencoding - in software or on the graphics card - as well as the smart cut. It is activated by default and runs on all threads available. To activate FFMPEG, use the "coggs" icon (or click on the green labels) and deselect "VideoCut Muxer".
+
+remux6 requires ffmpeg 6.0 or newer. Its predecessor remux5 covered ffmpeg 3.4 up to 5.x and is retired with release 4.0.0: the source stays in the repository for reference, but it is no longer built or shipped. If you need it, use a 3.x release.
 
 ### Exact frame cut for one GOP only?
-Can't be really implemented with the ffmpeg ABI. The transcoded part will have different coding parameters than the rest of the stream. A decoder cannot handle that change. On the other hand there is no way to transcode the GOP with the exact parameters of the original stream, since only a subset of h264 paramenters are accepted by the ffmpeg ABI. 
+Available since release 4.0.0 as the "smart cut": remux6 reencodes the GOP holding the cut-in and the GOP holding the stop, and copies everything in between. The first frame of the output is the frame at the cut point, even when that is not an I-frame. Where ffmpeg cannot encode the codec at all (vc1, wmv3, vp6), or an encoder refuses the stream's configuration, the smart cut falls back to the fast cut. It is switched off for hevc (see "Still on my list"). 
 
 ### Legacy Opencv (for Ubuntu 18.04 and older)
 Since Videocut ran with OpenCV for many years it is still available. If needed it has to be downloaded 
@@ -184,6 +189,12 @@ Copy the .desktop file and change the exec line to "Exec= python3 .../VideoCut.p
 Opencv will not be displaying subtitles nor frametypes.
 
 ### Changes 
+10.12.2026 (4.0.0)
+* ffmpeg 6.0 or newer is required. For older ffmpeg use a 3.x release.
+* remux6 is the only muxer: smart cut, free choice of the target codec and a hardware transcode (vaapi, qsv, nvenc, amf) for the exact cut.
+* remux5 is retired. Its source stays in the repository for reference, but it is no longer built, shipped or used.
+* The delivery tar contains no binaries any more - the muxer is compiled from the sources in ffmpeg/src.
+
 05.11.2026
 * Videoplayer has been retired. Use the EasyPlayer project.
 * Video decoder detection detached from MPV probe

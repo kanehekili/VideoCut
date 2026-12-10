@@ -3,7 +3,7 @@
 Build a Debian source package (.dsc + orig tarball + debian.tar.xz) for
 videocut, for eventual upload to mentors.debian.net / an ITP sponsor.
 
-This is deliberately separate from build.xml's PPA/AUR flow: Debian wants
+This is deliberately separate from the gradle PPA/AUR flow: Debian wants
 a source-only, network-free build against a "3.0 (quilt)" package format,
 installed under /usr/lib/videocut (not /opt), with no pre-built binaries
 committed to the tree - all of which differ from the Ubuntu PPA packaging
@@ -19,6 +19,7 @@ dpkg-source manually on a Debian/Ubuntu box.
 """
 import argparse
 import email.utils
+import re
 import shutil
 import subprocess
 import sys
@@ -34,15 +35,19 @@ OUT_DIR = BUILD_DIR / "DEB-DEBIAN"
 TOKEN_FILES = ["debian/control", "debian/changelog"]
 
 
-def read_properties(path):
-    props = {}
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        props[key.strip()] = value.strip()
-    return props
+def read_release_config(path):
+    """version, pkgrelease and the debian dependency list out of settings.gradle"""
+    text = path.read_text()
+    cfg = {}
+    for key in ("version", "pkgrelease"):
+        match = re.search(r'gradle\.ext\.%s\s*=\s*"([^"]+)"' % key, text)
+        if not match:
+            raise SystemExit(f"{key} not found in {path}")
+        cfg[key] = match.group(1)
+    block = re.search(r'debian:\s*\[(.*?)\]', text, re.S)
+    libs = re.search(r'libs:\s*"([^"]*)"', block.group(1)) if block else None
+    cfg["debian-lib"] = libs.group(1) if libs else ""
+    return cfg
 
 
 def substitute_tokens(text, tokens):
@@ -73,10 +78,12 @@ def copy_payload(pkg_dir, version):
     ffmpeg_src = src_dir / "ffmpeg" / "src"
     ffmpeg_src.mkdir(parents=True, exist_ok=True)
     # the makefile's "all" target copies the binary to ../bin - create it here,
-    # the Debian buildd won't have it otherwise (build.xml does the same for PPA)
+    # the Debian buildd won't have it otherwise
     (src_dir / "ffmpeg" / "bin").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SRC_DIR / "ffmpeg" / "src" / "remux5.c", ffmpeg_src)
-    shutil.copy2(SRC_DIR / "ffmpeg" / "src" / "makefile", ffmpeg_src)
+    # remux6 only - remux5.c stays in the repository for reference, nothing builds it
+    for pattern in ("remux6.c", "vc*.c", "vc*.h", "makefile"):
+        for member in sorted((SRC_DIR / "ffmpeg" / "src").glob(pattern)):
+            shutil.copy2(member, ffmpeg_src)
 
     lib_dir = src_dir / "lib"
     lib_dir.mkdir(parents=True, exist_ok=True)
@@ -156,7 +163,7 @@ def main():
                          help="only assemble the source tree, skip dpkg-source")
     args = parser.parse_args()
 
-    props = read_properties(BUILD_DIR / "build.properties")
+    props = read_release_config(BUILD_DIR.parent / "settings.gradle")
     version = props["version"]
     pkgrelease = props["pkgrelease"]
     deps = props.get("debian-lib", "")

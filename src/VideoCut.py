@@ -276,14 +276,13 @@ class LayoutWindow(QWidget):
         self.ui_QuickSearch = QtWidgets.QLabel(self)
         self.ui_QuickSearch.setStyleSheet("QLabel { border: 1px solid darkgray; border-radius: 3px; color: inherit; background: lightgreen} ");
         self.ui_QuickSearch.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.ui_QuickSearch.setToolTip("Toggle for fast I frame search")
-        
+
         self.pixFastSearchOn = QtGui.QPixmap()
         self.pixFastSearchOn.load(ICOMAP.ico("quickOn"))
-        self.pixFastSearchOn = self.pixFastSearchOn.scaledToWidth(32, mode=Qt.TransformationMode.SmoothTransformation)
+        self.pixFastSearchOn = self.pixFastSearchOn.scaledToHeight(30, mode=Qt.TransformationMode.SmoothTransformation)
         self.pixFastSearchOff = QtGui.QPixmap()
         self.pixFastSearchOff.load(ICOMAP.ico("quickOff"))
-        self.pixFastSearchOff = self.pixFastSearchOff.scaledToWidth(32, mode=Qt.TransformationMode.SmoothTransformation)
+        self.pixFastSearchOff = self.pixFastSearchOff.scaledToHeight(30, mode=Qt.TransformationMode.SmoothTransformation)
         
         self.ui_AudioModeLabel = QtWidgets.QLabel(self)
         self.ui_AudioModeLabel.setStyleSheet("QLabel { border: 1px solid darkgray; border-radius: 3px; color: inherit; background: lightgreen} ");
@@ -444,10 +443,16 @@ class LayoutWindow(QWidget):
         self.__resetDial()
 
     def __syncQuickSearchIcon(self):
-        if self._settings.quickSearch:
+        self.setQuickSearchState(self._settings.quickSearch)
+
+    #icon and tooltip both name the mode a click switches to
+    def setQuickSearchState(self, quick):
+        if quick:
             self.ui_QuickSearch.setPixmap(self.pixFastSearchOn)
+            self.ui_QuickSearch.setToolTip("Toggle for frame exact search")
         else:
             self.ui_QuickSearch.setPixmap(self.pixFastSearchOff)
+            self.ui_QuickSearch.setToolTip("Toggle for fast I frame search")
      
     def _hookListActions(self):
         # TOO bad-the list model -should be here... 
@@ -767,6 +772,10 @@ class MainFrame(QtWidgets.QMainWindow):
             if initalPath == fn:
                 self.showWarning("Can't overwrite source file!")
                 return;
+            #only when the source actually has subtitles the target can't hold
+            hint = self._videoController.subtitleLossHint(fn)
+            if hint:
+                self.showWarning(hint)
             self.startProgress()
             self._videoController.saveVideo(fn)
     
@@ -902,12 +911,28 @@ class MainFrame(QtWidgets.QMainWindow):
 
 class SettingsModel(QtCore.QObject):
     dataChanged = pyqtSignal(object)
-    
+
+    #cut precision, exclusive by construction. Fast snaps to the nearest
+    #I-frame; smart and exact both hit the requested frame, smart by re-encoding
+    #only the first and last GOP and exact by re-encoding all of them.
+    CUT_FAST = "fast"
+    CUT_SMART = "smart"
+    CUT_EXACT = "exact"
+    CUT_MODES = (CUT_FAST, CUT_SMART, CUT_EXACT)
+    CUT_LABELS = {CUT_FAST:"Fast", CUT_SMART:"Smart", CUT_EXACT:"Exact"}
+
     def __init__(self, mainframe):
         # keep flags- save them later
         super(SettingsModel, self).__init__()
         self.fastRemux = vc_config.getBoolean("useRemux",True)
-        self.reencoding = vc_config.getBoolean("recode",False)
+        #cut precision is three-way now, so it no longer fits a boolean. The old
+        #"recode" key is still read when "cutmode" is absent, so an existing
+        #ini keeps the mode its owner chose.
+        self.cutMode = vc_config.get("cutmode")
+        if self.cutMode not in self.CUT_MODES:
+            self.cutMode = self.CUT_EXACT if vc_config.getBoolean("recode",False) else self.CUT_FAST
+        #the GPU does the exact cut where it can. Opt in, like remux6's -a.
+        self.useGpu = vc_config.getBoolean("usegpu",False)
         self.muteAudio = vc_config.getBoolean("muteAudio",False)
         self.quickSearch= vc_config.getBoolean("quickSearch",False)
         self.iconSet = vc_config.get("icoSet",IconMapper.DEFAULT)
@@ -916,22 +941,31 @@ class SettingsModel(QtCore.QObject):
         self.showGL=vc_config.getBoolean("openGL",True) #GL Widgets, mpv only
         self.isoCodes=[]
     
+    '''
+    True when every frame has to be re-encoded. The ffmpeg command line backend
+    has no smart cut, so there it falls back to the full transcode - same
+    precision as smart, only slower. remux6 reads self.cutMode itself and gets
+    the real thing.
+    '''
+    @property
+    def reencoding(self):
+        return self.cutMode == self.CUT_EXACT
+
+    @property
+    def smartcut(self):
+        return self.cutMode == self.CUT_SMART
+
     def sync(self):
-        cutmode = "Fast"
+        cutmode = self.CUT_LABELS[self.cutMode]
         mode = "FFMPEG"
         audio = self.mainFrame._widgets.pixAudioOn
-        qSearch = self.mainFrame._widgets.pixFastSearchOff
         if self.fastRemux:
             mode = "REMUX"
-        if self.reencoding:
-            cutmode = "Exact"
         if self.muteAudio:
             audio=self.mainFrame._widgets.pixAudioOff
-        if self.quickSearch:
-            qSearch = self.mainFrame._widgets.pixFastSearchOn
-        
+
         self.mainFrame._widgets.ui_AudioModeLabel.setPixmap(audio)
-        self.mainFrame._widgets.ui_QuickSearch.setPixmap(qSearch)
+        self.mainFrame._widgets.setQuickSearchState(self.quickSearch)
         self.mainFrame._widgets.ui_CutModeLabel.setText(cutmode)
         self.mainFrame._widgets.ui_BackendLabel.setText(mode)
         
@@ -940,10 +974,11 @@ class SettingsModel(QtCore.QObject):
         else:
             vc_config.set("useRemux", "False")
 
-        if self.reencoding:
-            vc_config.set("recode", "True")
-        else:
-            vc_config.set("recode", "False")
+        vc_config.set("cutmode", self.cutMode)
+        #recode stays written so an older VideoCut reading this ini still lands
+        #on a sensible mode instead of silently going back to the fast cut
+        vc_config.set("recode", "True" if self.reencoding else "False")
+        vc_config.set("usegpu", "True" if self.useGpu else "False")
         vc_config.set("subtitles",str(self.showSubid))
         
         if self.showGL:
@@ -991,8 +1026,11 @@ class SettingsModel(QtCore.QObject):
         self.fastRemux = not self.fastRemux
         self.update()
 
+    #the status label steps through the three modes, keeping the click-to-change
+    #idiom the two-state version had
     def toggleEncode(self):
-        self.reencoding = not self.reencoding
+        nxt = (self.CUT_MODES.index(self.cutMode) + 1) % len(self.CUT_MODES)
+        self.cutMode = self.CUT_MODES[nxt]
         self.update()
 
     def toggleMute(self):
@@ -1040,11 +1078,36 @@ class SettingsDialog(QtWidgets.QDialog):
         #frame3.setLineWidth(1)
        
         encodeBox = QtWidgets.QVBoxLayout(frame1)
-        self.check_reencode = QtWidgets.QCheckBox("Reencode (Slow!)")
-        self.check_reencode.setToolTip("Force exact cut. Makes it real slow!")
-        self.check_reencode.setChecked(self.model.reencoding)
-        # connect
-        self.check_reencode.stateChanged.connect(self.on_reencodeChanged)
+        #three exclusive modes, so radio buttons - two checkboxes would suggest
+        #they can be combined
+        self.cutModeGroup = QtWidgets.QButtonGroup(self)
+        self.cutModeButtons = {}
+        for mode, text, tip in (
+                (SettingsModel.CUT_FAST, "Fast cut",
+                 "Cuts at the nearest I-frame. Lossless and quickest, but the cut "
+                 "can sit up to a GOP away from the mark"),
+                (SettingsModel.CUT_SMART, "Smart cut",
+                 "Frame exact. Only the first and last GOP are re-encoded, the rest "
+                 "is copied"),
+                (SettingsModel.CUT_EXACT, "Exact cut (Reencode, slow!)",
+                 "Frame exact by re-encoding every frame. Slowest, and the video "
+                 "codec becomes the target container's")):
+            rb = QtWidgets.QRadioButton(text)
+            rb.setToolTip(tip)
+            rb.setChecked(self.model.cutMode == mode)
+            self.cutModeGroup.addButton(rb)
+            self.cutModeButtons[mode] = rb
+            encodeBox.addWidget(rb)
+            rb.toggled.connect(lambda checked, m=mode: self.on_cutModeChanged(m, checked))
+
+        self.check_gpu = QtWidgets.QCheckBox("Use GPU for the exact cut")
+        self.check_gpu.setToolTip("Decode and encode on the graphics card where it can. "
+                                  "Falls back to software without saying much. Only the "
+                                  "exact cut uses it - the smart cut stays in software")
+        self.check_gpu.setChecked(self.model.useGpu)
+        self.check_gpu.setEnabled(self.model.reencoding)
+        self.check_gpu.stateChanged.connect(self.on_useGpuChanged)
+        encodeBox.addWidget(self.check_gpu)
         self.exRemux = QtWidgets.QCheckBox("VideoCut Muxer")
         self.exRemux.setToolTip("Uses the fast remux code instead of ffmpeg commandline")
         self.exRemux.setChecked(self.model.fastRemux)
@@ -1084,7 +1147,6 @@ class SettingsDialog(QtWidgets.QDialog):
         comboBox.addWidget(lbl)
 
         
-        encodeBox.addWidget(self.check_reencode)
         encodeBox.addWidget(self.exRemux)
         encodeBox.addWidget(self.muteAudio)
         encodeBox.addWidget(self.quickSearch)
@@ -1101,8 +1163,16 @@ class SettingsDialog(QtWidgets.QDialog):
         # make it wider...
         self.setMinimumSize(400, 0)
          
-    def on_reencodeChanged(self, reencode):
-        self.model.reencoding = QtCore.Qt.CheckState.Checked.value == reencode
+    def on_cutModeChanged(self, mode, checked):
+        if not checked:
+            return #the button being cleared, not the one being chosen
+        self.model.cutMode = mode
+        #hardware only does anything for the exact cut
+        self.check_gpu.setEnabled(self.model.reencoding)
+        self.model.update()
+
+    def on_useGpuChanged(self, state):
+        self.model.useGpu = QtCore.Qt.CheckState.Checked.value == state
         self.model.update()
         
     def on_fastRemuxChanged(self, isFastRemux):
@@ -1377,6 +1447,20 @@ class VideoControl(QtCore.QObject):
             return self.streamData.getDialogFileExtensions()
         else:
             return "*.*"
+
+    '''
+    A hint when the chosen target cannot keep the source's subtitles, else None.
+    Picking mp4 for a PGS source stays allowed - it is simply worth knowing that
+    the subtitles go away. Sources without subtitles never produce a hint.
+    '''
+    def subtitleLossHint(self, path):
+        if self.streamData is None or not self.streamData.hasSubtitles():
+            return None
+        ext = OSTools().getExtension(path, withDot=False)
+        if self.streamData.subtitlesSurviveIn(ext):
+            return None
+        return "%s cannot store %s subtitles - the cut will have none." % (
+            ext.upper(), self.streamData.subtitleCodec())
     
     def getLanguages(self):
         return self.streamData.getLanguages()
@@ -1592,7 +1676,9 @@ class VideoControl(QtCore.QObject):
     def __makeCuts(self, srcPath, targetPath, spanns, settings):
         config = CuttingConfig(srcPath, targetPath, settings.getPreferedLanguageCodes(),settings.processSubtitles())
         config.streamData = self.streamData
-        config.reencode = settings.reencoding
+        #this backend has no smart cut, so Smart gets the full transcode here -
+        #the same precision, only slower
+        config.reencode = settings.reencoding or settings.smartcut
         config.messenger = self.statusbar()
         config.muteAudio = settings.muteAudio
 
@@ -1617,8 +1703,10 @@ class VideoControl(QtCore.QObject):
         config.streamData = self.streamData
         config.messenger = self.statusbar()
         config.reencode = settings.reencoding
+        config.smartcut = settings.smartcut
+        config.useGpu = settings.useGpu
         config.muteAudio = settings.muteAudio
-        
+
         self.cutter = VCCutter(config)
         if self.cutter.setupBinary():
             self.cutter.cut(spanns)

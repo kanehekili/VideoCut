@@ -1,0 +1,260 @@
+import org.apache.tools.ant.filters.ReplaceTokens
+import java.security.MessageDigest
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+
+def version    = gradle.ext.version
+def pkgrelease = gradle.ext.pkgrelease
+def distros    = gradle.ext.distros
+
+// All output goes to dist/ - templates in build/ are never touched by "clean"
+def outDir = file("dist")
+
+// build/ holds the packaging templates, so gradle's own build directory is
+// moved out of the way - it would drop reports and scratch files in there
+layout.buildDirectory = file("dist/.gradle-build")
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+
+def computeSHA256(File f) {
+    def md = MessageDigest.getInstance("SHA-256")
+    f.eachByte(65536) { bytes, len -> md.update(bytes, 0, len) }
+    md.digest().encodeHex().toString()
+}
+
+// ReplaceTokens expects a plain Map<String,String>; coerce GStrings to String
+def tok(Map m) { m.collectEntries { k, v -> [k.toString(), v.toString()] } }
+
+def stageDir = { String sub -> file("${outDir}/stage/${sub}") }
+
+// "pkg-a, pkg-b" -> "'pkg-a' 'pkg-b'"  (PKGBUILD array format)
+def archPkgFmt = { String s -> s.split(',').collect { "'${it.trim()}'" }.join(' ') }
+
+// One delivery layout for every package: sources at the root, the app's own
+// makefile beside them. remux5.c is left out - it is kept in the repository for
+// reference only and nothing builds or ships it.
+def stageSources = { File dst, String qtplatform ->
+    copy {
+        from("src") { include "*.py"; exclude "FFMPEGTests.py" }
+        into(dst)
+        filter(ReplaceTokens, tokens: tok([xxx: version, qtplatform: qtplatform]))
+    }
+    copy { from "src/icons"                     into "${dst}/icons" }
+    copy { from "src/data/countryIso639.json"   into "${dst}/data"  }
+    copy { from "src/lib/mpv.py"                into "${dst}/lib"   }
+    copy { from "src/ffmpeg/readme.txt"         into "${dst}/ffmpeg" }
+    copy {
+        from("src/ffmpeg/src") { include "remux6.c", "vc*.c", "vc*.h", "makefile" }
+        into "${dst}/ffmpeg/src"
+    }
+    copy { from "build/VideoCut.desktop" into dst }
+    copy { from "build/makefile"         into dst }
+}
+
+// Create an uncompressed tar; arcName becomes the single root directory inside.
+// ant.tar ignores on-disk permissions and stamps 644 - the install scripts,
+// debian/rules and the app entry point have to stay executable.
+def makeTar = { File tarFile, String arcName, File sourceDir ->
+    def execFiles = "${arcName}/*.sh,${arcName}/debian/rules,${arcName}/VideoCut.py"
+    ant.tar(destfile: tarFile) {
+        tarfileset(dir: sourceDir.parent, includes: "${arcName}/**", excludes: execFiles)
+        tarfileset(dir: sourceDir.parent, includes: execFiles, filemode: "755")
+    }
+}
+
+// Generate .SRCINFO content from PKGBUILD data (no makepkg required)
+def makeSrcInfo = { String pkgver, String pkgrel, String sha256, String libs ->
+    def depLines = libs.split(',').collect { "\tdepends = ${it.trim()}" }.join("\n")
+"""\
+pkgbase = videocut
+\tpkgdesc = Fast mp4/matroska/Av1/webm/mp2/mpts lossless Video cutter
+\tpkgver = ${pkgver}
+\tpkgrel = ${pkgrel}
+\turl = https://github.com/kanehekili/VideoCut
+\tarch = x86_64
+\tlicense = GPL-3.0-or-later
+${depLines}
+\tsource = https://github.com/kanehekili/VideoCut/releases/download/${pkgver}/videocut${pkgver}.tar
+\tsha256sums = ${sha256}
+
+pkgname = videocut
+"""
+}
+
+// ── update README version references ─────────────────────────────────────────
+
+tasks.register("update_readme") {
+    description = "Rewrite version references in README.md to match settings.gradle"
+    group       = "packaging"
+    doLast {
+        def readme = file("README.md")
+        def text   = readme.text
+        //header line only - the prose below carries historical version numbers
+        def headerPat = ~/(?m)^Version \d+\.\d+\.\d+$/
+        def linkPat   = ~/https:\/\/github\.com\/kanehekili\/VideoCut\/releases\/download\/[\d.]+\/videocut[\d.]+\.tar/
+
+        //a silent no-match would ship a release announcing the previous version
+        if (!(text =~ headerPat)) {
+            throw new GradleException("README.md: no 'Version x.y.z' header line found - " +
+                "version not synced. Restore the header or fix update_readme.")
+        }
+        if (!(text =~ linkPat)) {
+            throw new GradleException("README.md: no release download link found - " +
+                "version not synced. Restore the link or fix update_readme.")
+        }
+
+        text = text.replaceFirst(headerPat, "Version ${version}")
+        text = text.replaceAll(linkPat,
+            "https://github.com/kanehekili/VideoCut/releases/download/${version}/videocut${version}.tar")
+        readme.text = text
+        println "  README.md synced to version ${version}"
+    }
+}
+
+// ── update mpv binding ────────────────────────────────────────────────────────
+
+tasks.register("updateMPV") {
+    description = "Download latest mpv.py from jaseg/python-mpv"
+    group       = "packaging"
+    doLast {
+        ["wget", "-O", "src/lib/mpv.py",
+         "https://raw.githubusercontent.com/jaseg/python-mpv/main/mpv.py"]
+            .execute().waitFor()
+    }
+}
+
+// ── AUR ───────────────────────────────────────────────────────────────────────
+
+tasks.register("build_aur") {
+    description = "Generate dist/AUR/PKGBUILD, .SRCINFO and the release tarball"
+    group       = "packaging"
+
+    doLast {
+        def stage  = stageDir("videocut")
+        def aurOut = file("${outDir}/AUR")
+        stage.mkdirs()
+        aurOut.mkdirs()
+
+        def archCfg = distros['arch']
+        stageSources(stage, archCfg.qtplatform)
+
+        // the tarball doubles as the direct-install download, so it carries the
+        // install scripts - the PKGBUILD ignores them and calls "make install"
+        copy {
+            from("build") { include "*install*.sh" }
+            into stage
+        }
+
+        def tarFile = file("${outDir}/videocut${version}.tar")
+        makeTar(tarFile, "videocut", stage)
+
+        def sha256 = computeSHA256(tarFile)
+        println "  AUR source tarball : ${tarFile.name}  sha256=${sha256}"
+
+        copy {
+            from "build/AUR-template/PKGBUILD"
+            into aurOut
+            filter(ReplaceTokens, tokens: tok([
+                xxx      : version,
+                xpkgrelx : pkgrelease,
+                sha256sum: sha256,
+                xlibsx   : archPkgFmt(archCfg.libs),
+            ]))
+        }
+
+        file("${aurOut}/.SRCINFO").text = makeSrcInfo(version, pkgrelease, sha256, archCfg.libs)
+        println "  .SRCINFO generated"
+
+        delete stage
+    }
+}
+
+// ── DEB (one task per ubuntu distro) ─────────────────────────────────────────
+
+distros.findAll { _name, cfg -> cfg.type == "ubuntu" }.each { _name, cfg ->
+
+    tasks.register("build_${_name}") {
+        description = "Generate dist/DEB tarball for Ubuntu ${cfg.codename}"
+        group       = "packaging"
+
+        doLast {
+            def buildName = "videocut_${version}+${pkgrelease}~${cfg.codename}"
+            def ubuStage  = stageDir(buildName)
+            def debOut    = file("${outDir}/DEB")
+            ubuStage.mkdirs()
+            debOut.mkdirs()
+
+            stageSources(ubuStage, cfg.qtplatform)
+
+            def timestamp = ZonedDateTime.now(ZoneOffset.UTC)
+                .format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy HH:mm:ss", Locale.ENGLISH))
+
+            // copyright is copied unfiltered, @ in email addresses would be
+            // misinterpreted as ReplaceTokens delimiters
+            copy {
+                from "build/DEB-template/debian"
+                into "${ubuStage}/debian"
+                exclude "copyright"
+                filter(ReplaceTokens, tokens: tok([
+                    ubu     : cfg.codename,
+                    xxx     : version,
+                    xpkgrelx: pkgrelease,
+                    xtsx    : timestamp,
+                    xlibsx  : cfg.libs,
+                ]))
+            }
+            copy {
+                from "build/DEB-template/debian/copyright"
+                into "${ubuStage}/debian"
+            }
+
+            def tarFile = file("${debOut}/${buildName}.tar")
+            makeTar(tarFile, buildName, ubuStage)
+            println "  -> ${tarFile.name}"
+
+            delete ubuStage
+        }
+    }
+}
+
+// ── Debian source package (mentors.debian.net, /usr/lib layout) ──────────────
+// Not part of build_all: this one targets Debian proper, not the PPA.
+
+tasks.register("debian_source") {
+    description = "Assemble the Debian source package via make_debian_source.py"
+    group       = "packaging"
+    doLast {
+        def proc = new ProcessBuilder(["python3", "make_debian_source.py"])
+            .directory(file("build")).redirectErrorStream(true).start()
+        proc.inputStream.eachLine { println "  $it" }
+        def rc = proc.waitFor()
+        if (rc != 0) {
+            throw new GradleException("make_debian_source.py failed with exit code ${rc}")
+        }
+    }
+}
+
+// ── aggregate ─────────────────────────────────────────────────────────────────
+
+tasks.register("clean") {
+    description = "Delete the dist/ output directory"
+    group       = "build"
+    doLast { delete outDir }
+}
+
+// "clean" wipes dist/ - so whenever it is part of the build, it runs first
+tasks.matching { t -> t.name.startsWith("build_") || t.name in ["update_readme", "updateMPV"] }
+     .configureEach { mustRunAfter "clean" }
+
+tasks.register("build_all") {
+    description = "Build all packages: AUR, DEB x${distros.count { it.value.type == 'ubuntu' }}"
+    group       = "packaging"
+    dependsOn "clean"
+    dependsOn "updateMPV"
+    dependsOn "update_readme"
+    dependsOn tasks.matching { t -> t.name.startsWith("build_") && t.name != "build_all" }
+    doLast { delete file("${outDir}/stage") }
+}
+
+defaultTasks "build_all"

@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VideoCut &ndash; what it can cut</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --ink:#1b1f24; --dim:#5b6471;
+  --line:#dfe3e8; --head:#eef1f5;
+  --ok:#1a7f45; --okbg:#e4f4ea;
+  --warn:#8a5a00; --warnbg:#fdf0d8;
+  --bad:#a32824; --badbg:#fae5e4;
+  --unk:#5b6471; --unkbg:#e9ecf0;
+  --accent:#2a5d9f;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#15181c; --card:#1d2126; --ink:#e7eaee; --dim:#9aa4b1;
+    --line:#2e343b; --head:#242a31;
+    --ok:#6ed79b; --okbg:#1b3426;
+    --warn:#f0c067; --warnbg:#3a2f14;
+    --bad:#f2918c; --badbg:#3b1f1e;
+    --unk:#9aa4b1; --unkbg:#272c33;
+    --accent:#7fb0ec;
+  }
+}
+*{box-sizing:border-box}
+body{
+  margin:0; padding:2.2rem 1.2rem 4rem;
+  background:var(--bg); color:var(--ink);
+  font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+.wrap{max-width:880px;margin:0 auto}
+h1{font-size:1.9rem;line-height:1.2;margin:0 0 .3rem}
+.lede{color:var(--dim);margin:0 0 2.2rem;font-size:1.05rem}
+h2{font-size:1.25rem;margin:2.6rem 0 .8rem;padding-bottom:.4rem;border-bottom:2px solid var(--line)}
+h3{font-size:1rem;margin:0 0 .35rem}
+p{margin:.7rem 0}
+.note{color:var(--dim);font-size:.9rem}
+.modes{display:grid;gap:.9rem;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-top:1rem}
+.mode{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:.9rem 1rem}
+.mode p{margin:.3rem 0 0;font-size:.92rem;color:var(--dim)}
+.scroll{overflow-x:auto;margin:1rem 0;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:.92rem;min-width:620px}
+caption{text-align:left;color:var(--dim);font-size:.9rem;padding-bottom:.5rem}
+th,td{text-align:left;padding:.55rem .7rem;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{background:var(--head);font-size:.82rem;text-transform:uppercase;letter-spacing:.04em;color:var(--dim);border-bottom:2px solid var(--line)}
+tbody tr:last-child td{border-bottom:none}
+td.name{font-weight:600;white-space:nowrap}
+td.where{color:var(--dim);font-size:.87rem}
+.tag{display:inline-block;padding:.1rem .5rem;border-radius:10px;font-size:.8rem;font-weight:600;white-space:nowrap}
+.t-ok{background:var(--okbg);color:var(--ok)}
+.t-warn{background:var(--warnbg);color:var(--warn)}
+.t-bad{background:var(--badbg);color:var(--bad)}
+.t-unk{background:var(--unkbg);color:var(--unk)}
+.sub{display:block;color:var(--dim);font-size:.82rem;margin-top:.2rem;font-weight:400}
+.legend{display:flex;flex-wrap:wrap;gap:.6rem 1.1rem;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.8rem 1rem;margin:1.2rem 0 0;font-size:.87rem}
+.legend div{display:flex;gap:.45rem;align-items:baseline}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1rem 1.2rem;margin:1.1rem 0}
+.panel h3{margin-top:0}
+ul{margin:.5rem 0;padding-left:1.3rem}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:.35rem .9rem;font-size:.92rem}
+dt{font-weight:700}
+dd{margin:0;color:var(--dim)}
+@media (max-width:460px){dl{grid-template-columns:1fr;gap:.15rem}dd{margin-bottom:.5rem}}
+li{margin:.3rem 0}
+code{background:var(--unkbg);padding:.1rem .35rem;border-radius:3px;font-size:.88em}
+footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--dim);font-size:.87rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>What VideoCut can cut</h1>
+<p class="lede">What can be cut, how exactly, and what you get back.</p>
+
+<h2>The three ways to cut</h2>
+<p>Pick one in the settings. They differ in how much gets re-encoded, which is what
+costs time.</p>
+
+<div class="modes">
+  <div class="mode">
+    <h3>Fast cut</h3>
+    <p>Seconds, no quality loss. Lands on the nearest keyframe, so the result can
+    run a little short or long.</p>
+  </div>
+  <div class="mode">
+    <h3>Smart cut</h3>
+    <p>Exactly the frames you marked. Re-encodes the first and last GOP, copies
+    the rest. Nearly as fast as a fast cut.</p>
+  </div>
+  <div class="mode">
+    <h3>Exact cut</h3>
+    <p>Exactly the frames you marked. Re-encodes everything: slow, slightly lossy,
+    and the codec may change. Always works.</p>
+  </div>
+</div>
+
+<div class="panel">
+<dl>
+  <dt>Keyframe</dt>
+  <dd>A complete picture. The frames after it store only what changed.</dd>
+  <dt>GOP</dt>
+  <dd>A keyframe plus the frames depending on it; half a second to two seconds.
+  The fast cut keeps whole GOPs, which is why it misses your mark.</dd>
+  <dt>IDR</dt>
+  <dd>A keyframe that restarts the picture completely &mdash; nothing after it refers
+  back past it. Re-encoded and copied video can only be joined at an IDR.</dd>
+</dl>
+</div>
+
+<h2>Your video</h2>
+<p>Find the codec of your video in the first column &mdash; VideoCut shows it when you
+open a file.</p>
+
+<div class="legend">
+  <div><span class="tag t-ok">works</span> <span>does what it says</span></div>
+  <div><span class="tag t-warn">falls back</span> <span>you get a fast cut instead</span></div>
+  <div><span class="tag t-bad">no</span> <span>does not work</span></div>
+</div>
+
+<div class="scroll">
+<table>
+  <thead>
+    <tr>
+      <th>Your video is</th>
+      <th>You meet it in</th>
+      <th>Fast cut</th>
+      <th>Smart cut</th>
+      <th>Exact cut</th>
+      <th>Exact cut can keep the codec</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="name">H.264</td>
+      <td class="where">.mp4, .mkv, .ts, camera and TV recordings &mdash; the most common of all</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span>
+          <span class="sub">A TV recording (.ts, .m2t) carries no IDR, so it is no
+          faster than the exact cut there &mdash; see below.</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td class="name">HEVC <span class="sub">H.265</span></td>
+      <td class="where">.mp4, .mkv, newer TV recordings, phone video</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-warn">falls back</span>
+          <span class="sub">The rejoined picture jitters, so the smart cut is switched off for
+          HEVC. VideoCut tells you and does a fast cut. For an exact HEVC cut use
+          the exact cut.</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td class="name">AV1</td>
+      <td class="where">.mkv, .mp4, .webm &mdash; newer downloads and streams</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td class="name">VC-1</td>
+      <td class="where">.wmv, .mkv, Blu-ray rips</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-warn">falls back</span>
+          <span class="sub">Nothing can write VC-1, so there is no way to re-encode the
+          joining frames.</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>No</td>
+    </tr>
+    <tr>
+      <td class="name">MPEG-2</td>
+      <td class="where">.mpg, .vob, .ts &mdash; DVDs and older TV recordings</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td class="name">MPEG-1</td>
+      <td class="where">.mpg, very old files</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span>
+          <span class="sub">Comes out as MPEG-2.</span></td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td class="name">MPEG-4 <span class="sub">DivX, Xvid</span></td>
+      <td class="where">.avi, .mp4 &mdash; older downloads</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>No</td>
+    </tr>
+    <tr>
+      <td class="name">VP8</td>
+      <td class="where">.webm</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span>
+          <span class="sub">Comes out as VP9.</span></td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td class="name">VP9</td>
+      <td class="where">.webm, .mkv &mdash; YouTube downloads</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td class="name">Theora</td>
+      <td class="where">.ogg, .ogv</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>No</td>
+    </tr>
+    <tr>
+      <td class="name">WMV 1 / WMV 2</td>
+      <td class="where">.wmv, .avi &mdash; old Windows video</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>No</td>
+    </tr>
+    <tr>
+      <td class="name">WMV 3 <span class="sub">WMV9</span></td>
+      <td class="where">.wmv &mdash; Windows video from the 2000s</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-warn">falls back</span>
+          <span class="sub">Nothing can write WMV 3.</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>No</td>
+    </tr>
+    <tr>
+      <td class="name">VP6</td>
+      <td class="where">.flv, .avi &mdash; old Flash video</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-warn">falls back</span>
+          <span class="sub">Nothing can write VP6.</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td>No</td>
+    </tr>
+    <tr>
+      <td class="name">H.263</td>
+      <td class="where">.3gp &mdash; old mobile phone video</td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-ok">works</span></td>
+      <td><span class="tag t-bad">no</span>
+          <span class="sub">No file is produced. Use the fast or smart cut.</span></td>
+      <td>No</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<div class="panel">
+<h3>What "keeps the codec" means</h3>
+<p>The exact cut writes whatever the file type you save to normally contains &mdash; save
+an AV1 video as <code>.mkv</code> and you get H.264 back.</p>
+<p>Switch on <strong>Use GPU for the exact cut</strong> and it keeps your own codec instead,
+wherever the column says <em>Yes</em>.</p>
+</div>
+
+<h2>If your file is a TV recording</h2>
+<p>A TV rip (<code>.ts</code>, <code>.m2t</code>) is built differently from a download.</p>
+
+<div class="panel">
+<h3>H.264: the smart cut is slow</h3>
+<p>You still get exactly the frames you marked, but it takes as long as an exact
+cut. Want it instant? Use the fast cut.</p>
+<p class="note">A TV recording has keyframes but no <strong>IDR</strong> &mdash; frames after its keyframes may
+still refer back past them. With no IDR to join at, the smart cut re-encodes the
+whole selection instead of just the ends.</p>
+</div>
+
+<div class="panel">
+<h3>MPEG-2 recordings just work</h3>
+<p>No IDR problem here, so the smart cut does what it is meant to: encode the first
+and last GOP, copy the rest. Frame exact in a fraction of a second, just like
+DVBCut did it. Only the interlacing note below applies.</p>
+</div>
+
+<div class="panel">
+<h3>Subtitles need the right file type</h3>
+<p><strong>DVB subtitles survive only in <code>.mkv</code>, <code>.ts</code> and <code>.mpg</code></strong>; <code>.mp4</code> loses them.
+Teletext is always lost.</p>
+<p class="note">VideoCut hides file types that would throw your subtitles away, so take what the
+save dialog offers.</p>
+</div>
+
+<div class="panel">
+<h3>Interlaced recordings come out progressive</h3>
+<p>The smart and exact cut always write progressive. Only the fast cut keeps an
+interlaced recording as it is.</p>
+</div>
+
+<h2>What you can save to</h2>
+<p>VideoCut only offers file types that can actually hold your video, your sound
+<em>and</em> your subtitles, so the list in the save dialog is usually shorter than
+this one. The fast and the smart cut always keep your original codec; only the
+exact cut writes the codec below.</p>
+
+<div class="scroll">
+<table>
+  <thead>
+    <tr>
+      <th>Save as</th>
+      <th>Known as</th>
+      <th>Exact cut writes</th>
+      <th>Subtitles it can keep</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td class="name">.mkv</td><td class="where">Matroska</td><td>H.264</td>
+        <td>nearly all of them &mdash; Blu-ray, DVD, TV, SRT and ASS text</td></tr>
+    <tr><td class="name">.mp4</td><td class="where">MP4</td><td>H.264</td>
+        <td>only MP4's own text subtitles</td></tr>
+    <tr><td class="name">.mov</td><td class="where">QuickTime</td><td>H.264</td>
+        <td>only MP4's own text subtitles</td></tr>
+    <tr><td class="name">.mpg</td><td class="where">MPEG, like a DVD</td><td>MPEG-2</td>
+        <td>DVD subtitles</td></tr>
+    <tr><td class="name">.vob</td><td class="where">DVD video</td><td>MPEG-2</td>
+        <td>DVD subtitles</td></tr>
+    <tr><td class="name">.ts, .m2t</td><td class="where">TV broadcast stream</td><td>MPEG-2</td>
+        <td>TV (DVB) subtitles</td></tr>
+    <tr><td class="name">.webm</td><td class="where">WebM</td><td>VP9</td>
+        <td>WebVTT text</td></tr>
+    <tr><td class="name">.avi</td><td class="where">AVI</td><td>MPEG-4</td>
+        <td>none &mdash; subtitles are lost</td></tr>
+    <tr><td class="name">.ogg</td><td class="where">Ogg</td><td>Theora</td>
+        <td>none &mdash; subtitles are lost</td></tr>
+    <tr><td class="name">.flv</td><td class="where">Flash video</td><td>FLV</td>
+        <td>none &mdash; subtitles are lost</td></tr>
+    <tr><td class="name">.3gp</td><td class="where">Mobile phone video</td>
+        <td><span class="tag t-bad">no</span>
+            <span class="sub">The exact cut cannot write this type at all &mdash; no file is
+            produced. The fast and smart cut are fine.</span></td>
+        <td>none &mdash; subtitles are lost</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="panel">
+<dl>
+  <dt>Bitmap subtitles</dt>
+  <dd>Pictures of the text, burnt in as images: DVD, Blu-ray (PGS) and DVB. Only
+  <code>.mkv</code>, <code>.mpg</code>, <code>.vob</code> and <code>.ts</code> can hold them.</dd>
+  <dt>Text subtitles</dt>
+  <dd>Real text: SRT, ASS/SSA, WebVTT. <code>.mkv</code> takes all of them, <code>.mp4</code> and
+  <code>.mov</code> only their own kind, <code>.webm</code> only WebVTT.</dd>
+</dl>
+</div>
+
+<h2>Using the graphics card</h2>
+<p>One checkbox, <strong>Use GPU for the exact cut</strong>. The fast and smart cuts never touch
+the card.</p>
+
+<div class="panel">
+<ul>
+  <li><strong>Always built in</strong> &mdash; Intel, AMD and NVIDIA. Nothing to install.</li>
+  <li>VideoCut asks your card; if it refuses, the processor takes over. The cut
+  works either way.</li>
+  <li>Asked for: <strong>H.264, HEVC, AV1, VP9, VP8</strong>. MPEG-1 and MPEG-2 stay on the
+  processor &mdash; cards cannot write them.</li>
+  <li>Decoding and encoding go together: no card encoding means no card decoding.</li>
+</ul>
+<p class="note">Switching it on cannot break a cut, only change how long it takes.</p>
+</div>
+
+<h2>The short list of problems</h2>
+<div class="panel">
+<ul>
+  <li><strong>H.263 and .3gp cannot be exact cut.</strong> No file comes out &mdash; use the fast or
+  smart cut.</li>
+  <li><strong>HEVC has no smart cut.</strong> Use the exact cut for the frame you marked, the
+  fast cut otherwise.</li>
+  <li><strong>VC-1, WMV 3 and VP6 have no smart cut.</strong> No encoder exists for them. Their
+  exact cut works and changes the codec.</li>
+  <li><strong>.avi, .ogg, .flv and .3gp drop subtitles.</strong> They cannot carry any.</li>
+  <li><strong>A damaged old file may not be cuttable at all.</strong> Some old AVIs refuse to be
+  jumped into, by any program. The sign is a cut that finishes instantly and
+  leaves an empty file. Convert the file first.</li>
+</ul>
+</div>
+
+</div>
+</body>
+</html>

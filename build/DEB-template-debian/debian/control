@@ -2,7 +2,7 @@ Source: videocut
 Maintainer: kanehekili <kanehekili.media@gmail.com>
 Section: video
 Priority: optional
-Build-Depends: debhelper-compat (= 13), libavcodec-dev, libavformat-dev, libavutil-dev
+Build-Depends: debhelper-compat (= 13), libavcodec-dev (>= 7:6.0), libavformat-dev (>= 7:6.0), libavutil-dev (>= 7:6.0)
 Standards-Version: 4.6.2
 Homepage: https://github.com/kanehekili/VideoCut
 Vcs-Browser: https://github.com/kanehekili/VideoCut

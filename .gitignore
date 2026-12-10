@@ -1,5 +1,7 @@
 /.project
 /.pydevproject
+/dist/
+/.gradle/
 *.pyc
 *.log
 *.log.*.gz

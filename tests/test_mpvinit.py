@@ -27,10 +27,18 @@ import MpvPlayer  # noqa: E402
 
 
 @contextlib.contextmanager
-def gpu(nvidia=False, virtual=False):
-    """the box the suite runs on must not decide the outcome of a test"""
+def gpu(nvidia=False, virtual=False, mesa=True):
+    """the box the suite runs on must not decide the outcome of a test.
+
+    hasMesaGpu belongs in here with the other two: gpuArgs falls through to it
+    whenever there is no nvidia driver and the adapter is real, so without it
+    the machine running the suite picked the branch. On an Intel box that meant
+    the vaapi branch, on one with no Mesa card the software branch - and a test
+    asserting either one failed on the other.
+    """
     with mock.patch.object(MpvPlayer.GPUTools, 'hasNvidiaDriver', return_value=nvidia), \
-         mock.patch.object(MpvPlayer.GPUTools, 'isVirtualGpu', return_value=virtual):
+         mock.patch.object(MpvPlayer.GPUTools, 'isVirtualGpu', return_value=virtual), \
+         mock.patch.object(MpvPlayer.GPUTools, 'hasMesaGpu', return_value=mesa):
         yield
 
 
@@ -104,11 +112,24 @@ class MpvInitFallbackTest(unittest.TestCase):
 
     def test_interopIsNeverLeftToMpv(self):
         """vo=libmpv reads interop "auto" as "all" and dlopens libcuda.so.1 at
-        render context creation, whatever hwdec says - so it is always explicit"""
-        for kw in ({}, {'nvidia': True}, {'virtual': True}):
+        render context creation, whatever hwdec says - so it is always set.
+
+        Which value is right depends on the branch, so that is what gets
+        asserted rather than one blanket answer: vaapi renders from a dmabuf and
+        needs its own interop, while a copy-back or software path must block all
+        of them. The invariant is only that mpv never gets to choose.
+        """
+        cases = (({}, 'vaapi'),                      # Intel/AMD: dmabuf interop
+                 ({'nvidia': True}, 'no'),           # nvdec_copy hands over system memory
+                 ({'virtual': True}, 'no'),          # software rendering
+                 ({'mesa': False}, 'no'))            # no known GPU
+        for kw, expected in cases:
             with self.subTest(**kw), gpu(**kw), mock.patch.object(MpvPlayer, 'MPV') as MPV:
                 self.player.initGLPlayer()
-                self.assertEqual(MPV.call_args.kwargs.get('gpu-hwdec-interop'), 'no')
+                interop = MPV.call_args.kwargs.get('gpu-hwdec-interop')
+                self.assertIsNotNone(interop, 'interop left to mpv entirely')
+                self.assertNotEqual(interop, 'auto', 'on vo=libmpv "auto" means "all"')
+                self.assertEqual(interop, expected)
 
 
 class WidVoChainTest(unittest.TestCase):

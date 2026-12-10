@@ -88,6 +88,13 @@ class CuttingConfig():
         ''' Sets an object that understands say(aText)'''
         self.messenger = None
         self.reencode = False
+        #smart cut: frame exact, but only the first and last GOP are re-encoded.
+        #remux6 only - the ffmpeg command line path has no equivalent, so it
+        #uses reencode there instead, which is the same precision and slower.
+        self.smartcut = False
+        #let the GPU do the exact cut when the card can. Opt in, and it only
+        #affects reencode - the smart cut stays in software.
+        self.useGpu = False
         self.streamData = None
         self.muteAudio = False
         self.srcfilePath = srcfilePath
@@ -502,25 +509,24 @@ class VCCutter():
         if fv.error is not None:
             self.warn("No FFMPEG libraries found - Choose FFMPEG as muxer")
             return False
-        if fv.version < 3.0:
-            self.warn("Invalid FFMPEG Version! Needs to be 3.0 or higher") 
+        if fv.version < 6.0:
+            self.warn("VideoCut Muxer needs FFMPEG 6.0 or higher - choose FFMPEG as muxer") 
             return False
         val = str(int(fv.version)) #major version only - two-digit safe (ffmpeg 10+)
         p = OSTools().getWorkingDirectory();
-        #This makes only sense if installed manually. On Arch and debian check if a file exists in bin
-        self.bin=OSTools().joinPathes(p,"ffmpeg","bin","remux5")
-        if not OSTools().fileExists(self.bin):
-            vFolder ="V" + val
-            self.bin = OSTools().joinPathes(p,"ffmpeg","bin",vFolder,"remux5")
-            if not OSTools().fileExists(self.bin):
-                self.warn("No VideoCut muxer for ffmpeg %s - choose FFMPEG as muxer"%val)
-                return False
-        return True
+        #remux6 only: next to the sources (manual install), then the per-version folder
+        for path in (OSTools().joinPathes(p,"ffmpeg","bin","remux6"),
+                     OSTools().joinPathes(p,"ffmpeg","bin","V"+val,"remux6")):
+            if OSTools().fileExists(path):
+                self.bin = path
+                Log.info("Muxer: %s", path)
+                return True
+        self.warn("No VideoCut muxer for ffmpeg %s - choose FFMPEG as muxer"%val)
+        return False
 
     # cutlist = [ [t1,t2] [t3,t4]...]
     def cut(self, cutlist):
-        # code = remux5 infile outfile -s t1,t2,t3,t4 -e
-        # todo -e if flag is set
+        # remux6 -i infile -s t1,t2,t3,t4 [-r|-x] [-e codec] [-a auto] [-z] [-m] [-n] [-l codes] outfile
         # todo -d if debug
         slices = len(cutlist)
         timeString = []
@@ -538,8 +544,19 @@ class VCCutter():
                     
         timeString = ''.join(timeString)
         cmd = [self.bin, "-i", self.config.srcfilePath, "-s", timeString]
+        #the three cut modes are exclusive: no flag is the fast cut
         if self.config.reencode:
             cmd = cmd + ["-r"]
+            #hardware is only wired into the full transcode
+            if self.config.useGpu:
+                cmd = cmd + ["-a", "auto"]
+                #keep the source codec where the container holds it - remux6
+                #writes the container's codec if the card cannot encode it
+                codecFlag = self._targetCodecFlag()
+                if codecFlag:
+                    cmd = cmd + ["-e", codecFlag]
+        elif self.config.smartcut:
+            cmd = cmd + ["-x"]
         if self.config.calcZeroTime:
             cmd = cmd + ["-z"]
         if self.config.muteAudio:
@@ -574,6 +591,14 @@ class VCCutter():
         self.runningProcess = None
         return True
     
+    def _targetCodecFlag(self):
+        """the codec the exact cut should write, None to leave it to the
+        container. Whether the card can encode it is remux6's call"""
+        videoStream = self.config.streamData.getVideoStream()
+        if videoStream is None:
+            return None
+        return FORMATS.getPreferredTargetCodec(videoStream.getCodec(), self.config.targetPath)
+
     def _buildLanguageMapping(self):
         # check if there needs to be a mapping for audio. Makes sense if there are more than one,
         # and the prefered mappings should fit

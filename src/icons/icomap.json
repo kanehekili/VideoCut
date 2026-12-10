@@ -18,8 +18,8 @@
     "audioOn":"./icons/speaker-high.png",
     "audioOff":"./icons/speaker-muted.png",
 	"fullscreen":"./icons/fullscreen.png",
-	"quickOn":"./icons/quickSearch.png",
-	"quickOff":"./icons/quickNoSearch.png"
+	"quickOn":"./icons/searchFast.png",
+	"quickOff":"./icons/searchSlow.png"
     },
     "flat(light)": {
     "rmAction":"./icons/flaticons/remove.svg",
@@ -36,7 +36,9 @@
     "mediaSettings":"./icons/flaticons/settings.svg",
     "audioOn":"./icons/flaticons/sound.svg",
     "audioOff":"./icons/flaticons/mute.svg",
-	"fullscreen":"./icons/flaticons/fullscreen.png"
+	"fullscreen":"./icons/flaticons/fullscreen.png",
+	"quickOn":"./icons/flaticons/search-fast.svg",
+	"quickOff":"./icons/flaticons/search-slow.svg"
     },
 	"flat(dark)": {
 	  "rmAction":"./icons/flatdark/remove.svg",
@@ -51,8 +53,10 @@
 	  "playStart" :"./icons/flatdark/play.svg",
 	  "playPause" :"./icons/flatdark/pause.svg",
 	  "mediaSettings":"./icons/flatdark/settings.svg",
-	  "audioOn":"./icons/flatdark/sound.svg",
-	  "audioOff":"./icons/flatdark/mute.svg",
-	  "fullscreen":"./icons/flatdark/fullscreen.svg"
+	  "audioOn":"./icons/flaticons/sound.svg",
+	  "audioOff":"./icons/flaticons/mute.svg",
+	  "fullscreen":"./icons/flatdark/fullscreen.svg",
+	  "quickOn":"./icons/flaticons/search-fast.svg",
+	  "quickOff":"./icons/flaticons/search-slow.svg"
 	  }	
     }

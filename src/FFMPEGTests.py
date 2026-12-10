@@ -56,7 +56,7 @@ def testParse():
 def testPath():
     p = OSTools().getWorkingDirectory();
     print (p)
-    tail = "ffmpeg/bin/remux5"
+    tail = "ffmpeg/bin/remux6"
     fn = os.path.join(p, tail)
     ok = os.path.isfile(fn)
     print(fn, " ok:", ok)

@@ -705,6 +705,7 @@ class FormatMapGenerator():
     muxers = ["mpegts","mpeg", "vob", "dvd", "mp4", "mov", "matroska", "webm", "3gp", "avi", "flv", "ogg"]
     videoCodecs = {}
     audioCodecs = {}
+    subtitleCodecs = {} #what a container carries on a copy - see below
     extensions = {}
     targetExt ={}
     formats={} #the -f switch ..
@@ -722,10 +723,15 @@ class FormatMapGenerator():
     videoCodecs["flv"] = ["h264","mp4", "vp6"]
     videoCodecs["ogg"] = ["theora"]
 
-    audioCodecs["mpegts"] = ["mp1", "mp2", "mp3"]
-    audioCodecs["mpeg"] = ["mp1", "mp2", "mp3"]
-    audioCodecs["vob"] = ["mp2"]
-    audioCodecs["dvd"] = ["mp1", "mp2", "mp3"]
+    # ac3 belongs here: a program stream carries it (every DVD does), and
+    # leaving it out sent an mpeg2+ac3 recording to mp4 instead of the .mpg a
+    # mpeg1/2 source should get. Verified by copying mpeg2+ac3 into mpg, vob and
+    # dvd - 150 video / 188 audio packets each. dts is deliberately absent: not
+    # measured here, so not claimed.
+    audioCodecs["mpegts"] = ["mp1", "mp2", "mp3", "ac3"]
+    audioCodecs["mpeg"] = ["mp1", "mp2", "mp3", "ac3"]
+    audioCodecs["vob"] = ["mp2", "ac3"]
+    audioCodecs["dvd"] = ["mp1", "mp2", "mp3", "ac3"]
     # opus in MP4 support is experimental, add '-strict -2' if you want to use it.
     audioCodecs["mp4"] = ["mp1", "mp2", "mp3", "aac", "ac3", "dts", "alac", "vorbis"]
     audioCodecs["mov"] = ["mp1", "mp2", "mp3", "aac", "ac3", "dts", "alac", "vorbis"]
@@ -735,6 +741,26 @@ class FormatMapGenerator():
     audioCodecs["avi"] = ["mp1", "mp2", "mp3", "aac", "ac3"]
     audioCodecs["flv"] = ["mp3", "aac"]
     audioCodecs["ogg"] = ["vorbis", "opus", "flac"]
+
+    # What each container can CARRY on a stream copy - not what it would encode.
+    # Measured, because the tables above would otherwise send a subtitled source
+    # to mp4 and lose it silently: subrip and ass survive only in matroska,
+    # mov_text only in mp4/mov, and PGS only in matroska. A blu-ray rip with 18
+    # PGS tracks offered *.mp4 in the save dialog and dropped all of them.
+    subtitleCodecs["mpegts"] = ["dvb_subtitle", "dvbsub"]
+    subtitleCodecs["mpeg"] = ["dvd_subtitle", "dvdsub"]
+    subtitleCodecs["vob"] = ["dvd_subtitle", "dvdsub"]
+    subtitleCodecs["dvd"] = ["dvd_subtitle", "dvdsub"]
+    subtitleCodecs["mp4"] = ["mov_text"]
+    subtitleCodecs["mov"] = ["mov_text"]
+    subtitleCodecs["matroska"] = ["hdmv_pgs_subtitle", "pgssub", "dvd_subtitle", "dvdsub",
+                                  "dvb_subtitle", "dvbsub", "subrip", "srt", "ass", "ssa",
+                                  "text", "webvtt", "mov_text"]
+    subtitleCodecs["webm"] = ["webvtt"]
+    subtitleCodecs["3gp"] = []
+    subtitleCodecs["avi"] = []
+    subtitleCodecs["flv"] = []
+    subtitleCodecs["ogg"] = []
 
     # the ffmpeg view of extensions
     extensions["mpegts"] = ["m2t", "ts", "m2ts", "mts"]
@@ -778,6 +804,19 @@ class FormatMapGenerator():
     formats["flv"] = ["flv","libmp3lame",None]
     formats["ogg"] = ["libtheora","libvorbis",None]
 
+    #what ffmpeg can re-encode, keyed by the codec ffprobe reports: the short
+    #name a transcoder is asked for, then the name the tables above use. vc1,
+    #wmv3 and vp6 decode but have no encoder, so they are deliberately absent.
+    #Whether the card can encode it is decided by opening the encoder, not here
+    encodableCodecs = {}
+    encodableCodecs["h264"] = ("h264", "h264")
+    encodableCodecs["hevc"] = ("hevc", "h265")
+    encodableCodecs["av1"] = ("av1", "av1")
+    encodableCodecs["vp9"] = ("vp9", "vp9")
+    encodableCodecs["vp8"] = ("vp8", "vp8")
+    encodableCodecs["mpeg2video"] = ("mpeg2", "mpeg2video")
+    encodableCodecs["mpeg1video"] = ("mpeg1", "mpeg1video")
+
 
     def __init__(self):
         self.setup()
@@ -788,8 +827,18 @@ class FormatMapGenerator():
             fmt = FormatMap(fi, self.videoCodecs[fi], self.audioCodecs[fi], self.extensions[fi],self.targetExt[fi],self.formats[fi])
             self.table[fi] = fmt
 
-    #need to reflect our internal changes, such as m2t to mpg or mp4
-    def getPreferredTargetExtension(self,vCodec,aCodec,currFormats):
+    '''
+    need to reflect our internal changes, such as m2t to mpg or mp4.
+
+    The tables alone answer "which container suits this video and audio", which
+    is not enough: a transport stream carrying h264 and mp2 maps to mp4, and an
+    mp4 cannot hold the PGS or dvb subtitles such a recording often has. So when
+    the source has subtitles, a container that would drop them is passed over -
+    in practice that means matroska. sCodec is optional so older callers keep
+    working; they simply get the previous answer.
+    '''
+    def getPreferredTargetExtension(self,vCodec,aCodec,currFormats,sCodec=None):
+        vCodec = self.tableCodec(vCodec)
 
         #mpegts: depends if h264 or mp2....
         fmap = self._findFmtTargetMap(vCodec, aCodec)
@@ -798,37 +847,149 @@ class FormatMapGenerator():
             if vInfo=="mpegts":
                 continue
             res = self.targetExt.get(vInfo,None)
-            if res and self._verifyAudio(vInfo,aCodec):
+            if res and self._verifyAudio(vInfo,aCodec) and self._verifySubtitle(vInfo,sCodec):
                     return res;
 
         #IF not found ...
+        if fmap and self._verifySubtitle(fmap.format,sCodec):
+            return fmap.targetExt
+
+        #a subtitle the table's choice can't carry - take the container that can
+        if sCodec:
+            for fmt in self.muxers:
+                if (self._verifyAudio(fmt,aCodec) and self._verifySubtitle(fmt,sCodec)
+                        and vCodec in self.videoCodecs.get(fmt,[])):
+                    Log.info("Target %s chosen for subtitle codec %s",self.targetExt[fmt],sCodec)
+                    return self.targetExt[fmt]
+            Log.info("No container carries %s together with %s/%s",sCodec,vCodec,aCodec)
+
         if fmap:
             return fmap.targetExt
 
         #fallback
-        extList = self.extensions.get(currFormats[0],"matroska") #mkv should never be wrong
+        extList = self.extensions.get(currFormats[0],self.extensions["matroska"]) #mkv should never be wrong
         return extList[0]
 
 
 
-    def getDialogFileExtensionsFor(self, vCodec, aCodec,currFormats):
+    '''
+    The codec a re-encode should write for this source and this target file:
+    the source's own where ffmpeg has an encoder and the container can hold it,
+    else None - the caller then leaves the choice to the container, which means
+    h264 for mp4 and mkv. Keeps an hevc or av1 source from being re-encoded to
+    h264 behind the user's back. The same tables decide which extensions the
+    save dialog offers, so the two answers can never contradict each other.
+    '''
+    def getPreferredTargetCodec(self, vCodec, outFile):
+        entry = self.encodableCodecs.get(vCodec)
+        if entry is None:
+            return None
+        codecName, tableName = entry
+        fmtMap = self.fromFilename(outFile)
+        if fmtMap is None or tableName not in fmtMap.videoCodecs:
+            return None
+        return codecName
+
+    #ffprobe calls it hevc, the container tables call it h265 - same codec
+    def tableCodec(self, vCodec):
+        entry = self.encodableCodecs.get(vCodec)
+        return entry[1] if entry else vCodec
+
+    '''
+    The wildcards offered in the save dialog. An extension whose container
+    cannot carry the source's subtitle codec is left out: offering *.mp4 for a
+    blu-ray rip means the user can pick it and lose all 18 subtitle tracks
+    without being told. Nothing is filtered when the source has no subtitles.
+    '''
+    def getDialogFileExtensionsFor(self, vCodec, aCodec,currFormats,sCodec=None):
+        vCodec = self.tableCodec(vCodec)
         extList = set() #Set
         for vInfo in currFormats:
+            #a transport stream is a recording format, not a target: a cut goes
+            #to a program stream for mpeg1/2 or to mp4/mkv otherwise. Offering
+            #*.m2t here invited the user to write another TS. Re-added at the
+            #end only if nothing else can be offered at all.
             if vInfo=="mpegts":
-                extList.add("*." +self.extensions[vInfo][0])
                 continue
 
             ext = self.targetExt.get(vInfo,None)
-            if ext:
+            #and only if the codecs actually fit it. An mkv source reports
+            #["matroska","webm"], so webm was offered for a vc1+ac3 rip that it
+            #can hold neither half of.
+            if ext and vCodec in self.videoCodecs.get(vInfo,[]) and self._verifyAudio(vInfo,aCodec):
                 extList.add("*." +ext)
         fmap = self._findFmtTargetMap(vCodec, aCodec)
         if fmap:
             extList.add("*." + fmap.targetExt)
-            for ext in fmap.extensions:
-                wc = "*." + ext
-                #if not wc in extList:
-                extList.add(wc)
-        return " ".join(extList)
+            #its alternative extensions too - except for a transport stream,
+            #whose targetExt is already .mpg; adding m2t/ts/m2ts/mts back here
+            #is what still offered a TS target for an mpeg2 recording.
+            if fmap.format != "mpegts":
+                for ext in fmap.extensions:
+                    wc = "*." + ext
+                    #if not wc in extList:
+                    extList.add(wc)
+        if sCodec:
+            #add what can carry the subtitle - the tables alone never propose mkv
+            #for an mpegts source, so a PGS recording would be left with mp4
+            #only. Nothing is removed: choosing mp4 for an mkv stays the user's
+            #call, they are only told what it costs (see carriesSubtitle).
+            extList |= self._extensionsCarrying(vCodec, aCodec, sCodec)
+        if not extList:
+            #the exception to "no transport stream out": nothing else fits.
+            #ffprobe names aliases too (mov,mp4,m4a,3gp..) - only muxers map
+            for vInfo in currFormats:
+                known = self.extensions.get(vInfo)
+                if known:
+                    extList.add("*." + known[0])
+            if not extList:
+                extList.add("*." + self.extensions["matroska"][0])
+            Log.info("Only the source format fits %s/%s - offering it",vCodec,aCodec)
+        preferred = self.getPreferredTargetExtension(vCodec,aCodec,currFormats,sCodec)
+        return " ".join(self._orderedExtensions(extList,preferred))
+
+    #the dialog shows the first wildcard first, so the preferred target leads
+    #and the rest follow the muxer tables - a set reorders on every start
+    def _orderedExtensions(self, wildcards, preferred):
+        known = []
+        for fmt in self.muxers:
+            for ext in [self.targetExt[fmt]] + self.extensions[fmt]:
+                if ext not in known:
+                    known.append(ext)
+
+        def rank(wildcard):
+            ext = wildcard[2:]
+            return known.index(ext) if ext in known else len(known)
+
+        lead = "*." + preferred if preferred else None
+        rest = sorted((wc for wc in wildcards if wc != lead), key=lambda wc:(rank(wc),wc))
+        if lead in wildcards:
+            return [lead] + rest
+        return rest
+
+    #target extensions of every container holding all three codecs
+    def _extensionsCarrying(self, vCodec, aCodec, sCodec):
+        found = set()
+        for fmt in self.muxers:
+            if (vCodec in self.videoCodecs.get(fmt,[]) and self._verifyAudio(fmt,aCodec)
+                    and self._verifySubtitle(fmt,sCodec)):
+                found.add("*." + self.targetExt[fmt])
+        return found
+
+    '''
+    Whether a target extension keeps a subtitle codec. False means the cut will
+    drop the subtitles - worth telling the user, not worth forbidding. True when
+    there is no subtitle to lose.
+    '''
+    def carriesSubtitle(self, ext, sCodec):
+        if not sCodec:
+            return True
+        ext = ext.lstrip("*.").lower()
+        for fmt in self.muxers:
+            if ext in self.extensions.get(fmt,[]) or ext == self.targetExt.get(fmt):
+                if self._verifySubtitle(fmt, sCodec):
+                    return True
+        return False
 
     #This is target map only!
     def _findFmtTargetMap(self,vCodec, aCodec):
@@ -839,10 +1000,18 @@ class FormatMapGenerator():
 
     #redunant audio check
     def _verifyAudio(self,foundVCodec, aCodec):
+        if aCodec is None:
+            return True  #a source without audio has nothing to carry
         codecs = self.audioCodecs.get(foundVCodec,None)
         if not codecs:
             return False
         return aCodec in codecs
+
+    #no subtitle in the source means nothing to lose, so every container passes
+    def _verifySubtitle(self,fmt, sCodec):
+        if not sCodec:
+            return True
+        return sCodec in self.subtitleCodecs.get(fmt,[])
 
     def fromFormatList(self,fmtList):
         formats=[]
@@ -1044,7 +1213,8 @@ class FFStreamProbe():
     def getDialogFileExtensions(self):
         vcodec = self.getVideoStream().getCodec()
         acodec = self.getPrimaryAudioCodec()
-        return FORMATS.getDialogFileExtensionsFor(vcodec, acodec,self.getFormatNames())
+        #the subtitle codec decides too - mp4 cannot hold PGS or dvb subtitles
+        return FORMATS.getDialogFileExtensionsFor(vcodec, acodec,self.getFormatNames(),self.subtitleCodec())
 
     #single extension
     def getSourceExtension(self):
@@ -1058,7 +1228,7 @@ class FFStreamProbe():
             return None
         vcodec = self.getVideoStream().getCodec()
         acodec = self.getPrimaryAudioCodec()
-        return FORMATS.getPreferredTargetExtension(vcodec, acodec,self.getFormatNames())
+        return FORMATS.getPreferredTargetExtension(vcodec, acodec,self.getFormatNames(),self.subtitleCodec())
 
 
     def getAspectRatio(self):
@@ -1223,6 +1393,11 @@ class FFStreamProbe():
         if self.hasSubtitles():
             return self.subtitle[0]
         return None
+
+    #True if a cut into this target keeps the subtitles. Sources without any
+    #subtitle always answer True - there is nothing to lose.
+    def subtitlesSurviveIn(self, ext):
+        return FORMATS.carriesSubtitle(ext, self.subtitleCodec())
 
 
     def printCodecInfo(self):
