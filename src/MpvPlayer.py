@@ -400,7 +400,9 @@ class MpvPlayer():
         self.mediaPlayer.hr_seek_demuxer_offset=self._demuxOffset
         
     #performance tweak: fastseek should have a low demuxer seek offset: tune if fast seek.
-    def seek(self,frameNumber):
+    #exact=True ignores Quick Search: a keyframe only seek lands anywhere in the
+    #GOP, so "goto frame n" would snap back and a one frame step never moves
+    def seek(self,frameNumber,exact=False):
         if self.mediaPlayer.seeking is None:
             Log.error("No seek! Aborting")
             return
@@ -413,7 +415,7 @@ class MpvPlayer():
         '''
         #Video editor should be precise - don't compromise speed for accuracy"
          '''
-        mode = "absolute" if self._fastSearch else "absolute+exact"
+        mode = "absolute" if self._fastSearch and not exact else "absolute+exact"
 
         self._seekAndWait(secs,mode)
 
@@ -1019,13 +1021,15 @@ class MpvPlugin():
     def enqueueFrame(self,frameNumber): #Slider stuff
         self.sliderThread.seekTo(frameNumber)
 
-    #spinbutton +cutEntry - the slider's absolute path, in the slider thread.
+    #spinbutton +cutEntry - absolute and always exact, in the slider thread.
     #A relative step derived from the current position repeats its own error:
     #the first goto after opening an mpegts landed ~50 frames off and the next
-    #one, starting close by, corrected it. Seeking here must not run in the main
-    #thread either - it blocks mpv's render callback.
+    #one, starting close by, corrected it. Quick Search must not apply here: it
+    #seeks to keyframes, so every frame of a GOP lands on the same picture and a
+    #one frame step never moves. Seeking must not run in the main thread either -
+    #it blocks mpv's render callback.
     def setFrameDirect(self,frameNumber):
-        self.enqueueFrame(frameNumber)
+        self.sliderThread.seekTo(frameNumber,True)
         
     #dial
     def onDial(self,pos):
@@ -1049,9 +1053,9 @@ class MpvPlugin():
         finally:
             self.mpvWidget.setQuiet(False)
 
-    def onSeek(self,frameNumber):
+    def onSeek(self,frameNumber,exact=False):
         if self.player:
-            self.player.seek(frameNumber) 
+            self.player.seek(frameNumber,exact)
 
 
     def toggleVideoPlay(self):
@@ -1104,6 +1108,7 @@ class SliderThread(QtCore.QThread):
         self.mutex = QtCore.QMutex()
         self.func=func #function will be executed here, not in main thread
         self.pos=0
+        self.exact=False #the spinbox and the cut list ask for a frame, not a GOP
         #self.current=0
         self.__running=True
         self.start()
@@ -1113,7 +1118,7 @@ class SliderThread(QtCore.QThread):
             curr=-1
             while self.pos != curr:
                 curr=self.pos
-                self.func(self.pos)
+                self.func(self.pos,self.exact)
             self.__wait() #wait until needed
     
     def __wait(self):
@@ -1125,7 +1130,8 @@ class SliderThread(QtCore.QThread):
         self.__running=False
         self.condition.wakeOne()
     
-    def seekTo(self,fn):
+    def seekTo(self,fn,exact=False):
+        self.exact = exact
         self.pos = fn
         self.condition.wakeOne()#wake up the long wait
 

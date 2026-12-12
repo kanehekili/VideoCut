@@ -551,6 +551,9 @@ class VCCutter():
             cmd = cmd + ["-r"]
             #hardware is only wired into the full transcode
             if self.config.useGpu:
+                #logs what this machine can encode, once per session (cached).
+                #remux6 picks its own encoder - this says whether one exists
+                FFMPEGTools.GPUTools.h264HardwareEncoder()
                 cmd = cmd + ["-a", "auto"]
                 #keep the source codec where the container holds it - remux6
                 #writes the container's codec if the card cannot encode it
