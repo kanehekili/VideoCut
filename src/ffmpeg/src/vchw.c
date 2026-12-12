@@ -696,13 +696,19 @@ static enum AVPixelFormat _downloadFormat(enum AVPixelFormat wantFmt){
  * What the run really does, recorded at the first frame. Earlier is guesswork:
  * the decoder may accept the surface format and still fail to initialise its
  * hwaccel, and whether anything is copied only follows from both halves.
- * vcHwReportPipeline prints it once the run is through.
+ * The exact cut (-r) prints it here, at its first frame: the encoder is open
+ * by then, so both halves are what is really used. The other modes print it
+ * in vcHwReportPipeline once the run is through.
  */
+static void _printPipeline(void);
+
 static void _notePipeline(short isSurface){
     if (hwPipelineReported || hwQuiet)
         return;
     hwPipelineReported = 1;
     hwDecUsedSurface = isSurface;
+    if (context.muxMode == MODE_TRANSCODE)
+        _printPipeline();
 }
 
 /*
@@ -714,8 +720,11 @@ void vcHwReportPipeline(void){
         av_log(NULL, AV_LOG_INFO,"\nPipeline: stream copy - nothing decoded or encoded\n");
         return;
     }
-    if (context.muxMode != MODE_TRANSCODE && context.muxMode != MODE_SMART)
-        return;//the dump modes list packets, they cut nothing
+    if (context.muxMode == MODE_SMART)
+        _printPipeline();
+}
+
+static void _printPipeline(void){
     av_log(NULL, AV_LOG_INFO,"\nPipeline: decode %s, encode %s%s\n",
            hwDecUsedSurface ? av_get_pix_fmt_name(hwDecFmt) : "software",
            hwEncName[0] ? hwEncName : "software",
