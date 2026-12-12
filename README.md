@@ -9,7 +9,7 @@ It can be used for cutting out certain parts of the film. Has been written in co
 
 Lossless cutting implies not to reencode (decode/encode) the frames. So cutting can only be done at "I-Frames". The library searches for the closest Frame at the given cutting point.
 
-Reencoding is possible for exact cutting as well as converting to different containers and codecs. The precision of the exact cut has been improved in version 3.2.0. 
+Reencoding is possible for exact cutting as well as converting to different containers and codecs. 
 
 :book: [What VideoCut can cut](https://kanehekili.de/tech/videocut-what-it-can-cut/) - which cut mode works on which codec, what you can save to, and where the graphics card is used.
 
@@ -18,14 +18,14 @@ VideoCut supports the cutting of subtitles when "Show subtitles"  in the setting
 The current version is written in python3 and uses the qt6 widget kit.  
 
 ### Prerequisites
+Supported are Arch/Manjaro and Ubuntu 24.04 (noble) upwards with its derivatives. Older releases do not carry an ffmpeg 6 and are served by a 3.x release of VideoCut.
 * Arch: python3, python-pillow and mpv
-* Debian/Mint/Ubuntu: python3 python3-pil libmpv2 (or libmpv1) (no-recommends) 
+* Debian/Mint/Ubuntu: python3 python3-pil libmpv2 (no-recommends) 
 * Ubuntu 26.04 needs additionally qt6-svg-plugins
-  #not working for Ubuntu 18.4: libmpv - use python3-opencv instead
-* Fedora: python3-pillow-qt and mpv-libs.x86_64
-* ffmpeg 6.0 and up (for older ffmpeg use a 3.x release)
+* Fedora: python3-pillow-qt and mpv-libs.x86_64 (untested)
+* ffmpeg 6.0 and up
 * python3-pyqt6
-* optional:(legacy) OpenCV 2.4 up to OpenCV 4.x (must be build with ffmpeg - with all its dependencies)
+* optional:(legacy) OpenCV 4.6 and up (must be build with ffmpeg - with all its dependencies)
 
 #### Set GTK Theme for this QT application
 If you are running a DE with GTK/Gnome (as opposed to LXQT or KDE)  you might set QT_QPA_PLATFORMTHEME:
@@ -46,10 +46,10 @@ The frame type (IBP) will be shown at the upper left corner. Subtitles can be di
 
 Instead of using the ffmpeg command line, Videocut offers its own muxer, which is based on the libavcodec libs. It provides better cuttings results and less artifacts than  ffmpeg.  This is set by default, but can be changed to the ffmpeg command line interface via the "Settings" dialog. 
 
-Videocut supports subtitle cut. Since version 3.2.0 subtitles survive the exact cut (reencode) as well: VC1 films are reencoded into a mkv container, keeping the image subtitles (PGS). The first subtitle track is flagged as "default", so players show it without selecting it manually. Disabling "Show subtitles" in the settings dialog removes the subtitles from the target file. 
+Videocut supports subtitle cut. Subtitles survive the exact cut (reencode) as well: VC1 films are reencoded into a mkv container, keeping the image subtitles (PGS). The first subtitle track is flagged as "default", so players show it without selecting it manually. Disabling "Show subtitles" in the settings dialog removes the subtitles from the target file. 
 
-As of version 2.1.x wayland is supported. For old hardware, the openGL feature may be disabled in the "Settings" dialog.
-Since version 2.2.x the audio track can be omitted from the target file. (Video only) 
+Wayland is supported. For old hardware, the openGL feature may be disabled in the "Settings" dialog.
+The audio track can be omitted from the target file. (Video only) 
 
 ### Limitations
 Using ffmpeg as cutting/joining tool some of the older versions of ffmpeg seem to have problems with syncing audio on avchd (mp4 TS) streams. (see Videocut muxer)
@@ -68,9 +68,9 @@ Using ffmpeg as cutting/joining tool some of the older versions of ffmpeg seem t
 The fast remux binary doesn't run in a virtual environment, since the ffmpeg libraries used are not available. The ffmpeg blob could be used, if it would be on the /usr/bin path on the host system. Cross OS binary calls tend be a lot slower that in the native environment - so this software is limited to Linux (native or virtualized)
 
 ### Subtitles
-Finalized in Version 3.2.0.  Not all containers (e.g. mp4) accept subtitles. A AVCH (h264 TS) Stream with DVB_SUB codec cannot be converted into mp4, so your miles may vary if you change the output container (defined by the file extension)
+Not all containers (e.g. mp4) accept subtitles. A AVCH (h264 TS) Stream with DVB_SUB codec cannot be converted into mp4, so your miles may vary if you change the output container (defined by the file extension)
 
-Since version 3.2.0 the exact cut (reencode) keeps image subtitles (PGS): VC1 sources are reencoded into a mkv container instead of mp4. The subtitle tracks are selected by the languages defined in the "language" dialog (one track per language, the first matching track wins). The first subtitle track in the target is flagged as "default".
+The exact cut (reencode) keeps image subtitles (PGS): VC1 sources are reencoded into a mkv container instead of mp4. The subtitle tracks are selected by the languages defined in the "language" dialog (one track per language, the first matching track wins). The first subtitle track in the target is flagged as "default".
 
 For DVB transport stream you should keep the ".m2t" ending, mkv containers shouldn't be changed either. See [here](https://en.wikipedia.org/wiki/Comparison_of_video_container_formats) for a overview of containers.
 
@@ -107,7 +107,7 @@ Note that this selection is ignored if audio is muted.
 
 ##Install
 
-#### Install via ppa on Linux Mint or Ubuntu (Mint 22.2, Ubuntu 22.04 and newer versions)
+#### Install via ppa on Linux Mint or Ubuntu (Ubuntu 24.04 and newer, Mint 22 and newer)
 > 📦 **Debian/Ubuntu/Mint Users:** This release is also available via PPA — see install instructions below. If VideoCut helps your workflow, consider starring the repo on GitHub!
 
 ```
@@ -129,20 +129,19 @@ Remove with:
     * Download [PKGBUILD ](https://aur.archlinux.org/cgit/aur.git/snapshot/videocut.tar.gz)
     * unpack it and go into the "videocut" folder
     * execute `makepkg -s`
-    * execute `sudo pacman -U videocut-3.x.x.x-1-x86_64.pkg.tar.zst` 
+    * execute `sudo pacman -U videocut-4.x.x-1-x86_64.pkg.tar.zst` 
     * uninstall via `sudo pacman -Rs videocut`
 
 Select video and open it with "Open with ->VideoCut", oder via terminal "VideoCut"
 
 
-#### Install dependencies manually on Linux Mint or Ubuntu (tested from 20.04 to 22.04)
+#### Install dependencies manually on Linux Mint or Ubuntu (24.04 and newer)
 ```
 sudo apt –no-install-recommends install python3-pyqt6 ffmpeg python3-pil libmpv2
 ```
-libmpv1 won't work on Ubuntu 18.04 - no bindings for the old libs - use opencv instead
-For Ubuntu 23.04 or Debian 12 and newer libmpv2 should be used.
+Ubuntu before 24.04 carries an ffmpeg below 6.0 and cannot run this release - use a 3.x release of VideoCut there.
 
-#### Install dependencies on Fedora
+#### Install dependencies on Fedora (untested)
 ```
 sudo dnf python3-qt6 ffmpeg python3-pillow-qt mpv-libs.x86_64
 ```
@@ -189,14 +188,14 @@ remux6 requires ffmpeg 6.0 or newer. Its predecessor remux5 covered ffmpeg 3.4 u
 ### Exact frame cut for one GOP only?
 Available since release 4.0.0 as the "smart cut": remux6 reencodes the GOP holding the cut-in and the GOP holding the stop, and copies everything in between. The first frame of the output is the frame at the cut point, even when that is not an I-frame. Where ffmpeg cannot encode the codec at all (vc1, wmv3, vp6), or an encoder refuses the stream's configuration, the smart cut falls back to the fast cut. It is switched off for hevc (see "Still on my list"). 
 
-### Legacy Opencv (for Ubuntu 18.04 and older)
-Since Videocut ran with OpenCV for many years it is still available. If needed it has to be downloaded 
+### Legacy Opencv
+Since Videocut ran with OpenCV for many years it is still available as a fallback backend. It needs OpenCV 4.6 or newer - the compatibility layer for OpenCV 2 and 3 was removed in release 4.0.0. If needed it has to be downloaded
 * python3-opencv
 * hdf5 (Arch only)
 
 Copy the .desktop file and change the exec line to "Exec= python3 .../VideoCut.py -p cv %f"
 
-Opencv will not be displaying subtitles nor frametypes.
+Opencv will not be displaying subtitles nor frametypes, and it is less precise than mpv.
 
 ### Changes 
 10.12.2026 (4.0.0)
@@ -204,6 +203,7 @@ Opencv will not be displaying subtitles nor frametypes.
 * remux6 is the only muxer: smart cut, free choice of the target codec and a hardware transcode (vaapi, qsv, nvenc, amf) for the exact cut.
 * remux5 is retired. Its source stays in the repository for reference, but it is no longer built, shipped or used.
 * The delivery tar contains no binaries any more - the muxer is compiled from the sources in ffmpeg/src.
+* The legacy OpenCV backend needs OpenCV 4.6 or newer: the compatibility layer for OpenCV 2 and 3 is gone.
 
 05.11.2026
 * Videoplayer has been retired. Use the EasyPlayer project.

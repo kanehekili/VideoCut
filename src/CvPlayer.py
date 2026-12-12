@@ -11,73 +11,23 @@ import sys
 from datetime import timedelta
 import FFMPEGTools
 
+#OpenCV 4.6 or newer. Compared as a tuple: "4.10" is newer than "4.6", which a
+#digits-only number got wrong
 try:
-    import cv2  # cv3
-    cvmode = 3
-    CV_VERSION =  int(cv2.__version__.replace('.',''))
-    # print (cv2.getBuildInformation())
+    import cv2
+    CV_VERSION = tuple(int(part) for part in cv2.__version__.split('.')[:2])
 except ImportError:
-    print (("OpenCV 3 not found,, expecting Version 2 now"))
-    try:
-        from cv2 import cv  # this is cv2!
-        cvmode = 2
-        CV_VERSION =  int(cv.__version__.replace('.',''))
-    except ImportError:
-        print (("OpenCV 2 not found"))  
-        app = QApplication(sys.argv)
-        QtWidgets.QMessageBox.critical(None, "OpenCV",
-            ("Opencv2 or opencv3 must be installed to run VideoCut."))
-        sys.exit(1)
-        
-'''
-Compat layer for cv2 and 3
-'''
+    CV_VERSION = ()
+
+if CV_VERSION < (4, 6):
+    app = QApplication(sys.argv)
+    QtWidgets.QMessageBox.critical(None, "OpenCV",
+        ("OpenCV 4.6 or newer must be installed to run VideoCut with -p cv."))
+    sys.exit(1)
 
 Log = FFMPEGTools.Log
 
-class OpenCV2():
-
-    def __init__(self,):
-        self._cap = cv2.VideoCapture()
-        
-    def getCapture(self):
-        return self._cap
-        
-    def setColor(self, numpyArray):
-        cv2.cvtColor(numpyArray, cv.CV_BGR2RGB, numpyArray)  # @UndefinedVariable
-        
-    def getFrameWidth(self):
-        return self._cap.get(cv2.cv.CV_CAP_PROP_FRAME_WIDTH)  # @UndefinedVariable
-     
-    def getFrameHeight(self):
-        return self._cap.get(cv2.cv.CV_CAP_PROP_FRAME_HEIGHT)  # @UndefinedVariable
-    
-    def getFrameCount(self):
-        return self._cap.get(cv2.cv.CV_CAP_PROP_FRAME_COUNT)  # @UndefinedVariable
-    
-    def getFPS(self):
-        return self._cap.get(cv2.cv.CV_CAP_PROP_FPS)  # @UndefinedVariable
-    
-    def setFramePosition(self, pos):
-        self._cap.set(cv2.cv.CV_CAP_PROP_POS_FRAMES, pos)  # @UndefinedVariable
-    
-    def getFramePosition(self):
-        return self._cap.get(cv2.cv.CV_CAP_PROP_POS_FRAMES)  # @UndefinedVariable
-        
-    def setAVIPosition(self, pos):
-        self._cap.set(cv2.cv.CV_CAP_PROP_POS_AVI_RATIO, pos)  # @UndefinedVariable
-        
-    def setTimePosition(self, ms):
-        self._cap.set(cv2.cv.CV_CAP_PROP_POS_MSEC, ms)  # @UndefinedVariable
-        
-    def getTimePosition(self):
-        return self._cap.get(cv2.cv.CV_CAP_PROP_POS_MSEC)  # @UndefinedVariable 
-    
-    def isOpened(self):
-        return self._cap.isOpened()    
-        
-
-class OpenCV3():
+class OpenCV():
 
     def __init__(self):
         self._cap = cv2.VideoCapture()
@@ -119,16 +69,10 @@ class OpenCV3():
         return self._cap.isOpened() 
 
     
-if cvmode == 3:
-    OPENCV = OpenCV3()
-    print ("using CV3")
-    cvInfo = FFMPEGTools.parseCVInfos(cv2.getBuildInformation());
-    cvInfo["CV_Version"] = 'CV3'
-else:
-    OPENCV = OpenCV2()
-    print ("using CV2")
-    cvInfo = FFMPEGTools.parseCVInfos(cv2.getBuildInformation());  
-    cvInfo["CV_Version"] = 'CV2'    
+OPENCV = OpenCV()
+Log.info("OpenCV %s", cv2.__version__)
+cvInfo = FFMPEGTools.parseCVInfos(cv2.getBuildInformation())
+cvInfo["CV_Version"] = cv2.__version__
     
 class CVImage(QtGui.QImage):
     ROTATION = 0
@@ -250,8 +194,8 @@ class VideoPlayerCV():
             self.framecount=ff_FrameCount
             self.fps=ff_fps 
         
-        # The problem: cv has a problem if it is BEHIND the last frame...
-        # DO NOT USE>> cap.set(cv2.cv.CV_CAP_PROP_POS_AVI_RATIO,1);
+        # never position by ratio (CAP_PROP_POS_AVI_RATIO): OpenCV misbehaves
+        # once it sits behind the last frame
         self.__setup(rotation)
         
         if self.framecount == 0:
@@ -284,16 +228,9 @@ class VideoPlayerCV():
         OPENCV.setFramePosition(0) 
     
     
+    #OpenCV applies the container's rotation itself since 4.5
     def __getRotation(self, rotation):
-        if CV_VERSION > 450: #seems to be fixed with 4.5.0
-            return 0
-        if rotation > 0 and rotation < 180:
-            return cv2.ROTATE_90_CLOCKWISE
-        if rotation > 180:
-            return cv2.ROTATE_90_COUNTERCLOCKWISE
-        if rotation == 180:
-            return cv2.ROTATE_180;
-        return 0;
+        return 0
     
     def validate(self):
         if not self.isValid():
