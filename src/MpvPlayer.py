@@ -27,6 +27,8 @@ from lib.mpv import (MPV,MpvGlGetProcAddressFn,MpvRenderContext)
 
 Log=FFMPEGTools.Log
 
+BANNER_PATH = FFMPEGTools.OSTools().joinPathes(FFMPEGTools.OSTools().getWorkingDirectory(), "icons", "film-clapper.png")
+
 def get_proc_addr(_, name):
     glctx = QtGui.QOpenGLContext.currentContext()
     if glctx is None:
@@ -874,7 +876,7 @@ class MpvPlugin():
     def initPlayer(self,filePath, streamData):
         locale.setlocale(locale.LC_NUMERIC, 'C')
         self.__setupPlayer()
-        
+
         self.player.open(filePath)
         if not self.player.isReadable:
             raise Exception(self.player.lastError)
@@ -1012,7 +1014,7 @@ class MpvPlugin():
         return nominator / denominator if denominator else 0
 
     def showBanner(self):
-        self.initPlayer("icons/film-clapper.png",None)
+        self.initPlayer(BANNER_PATH,None)
         
     def showFirstFrame(self):
         self.player.syncToStart()

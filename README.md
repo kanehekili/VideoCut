@@ -1,7 +1,7 @@
 # VideoCut
-Version 4.0.0
+Version 4.0.1
 
-[Download](https://github.com/kanehekili/VideoCut/releases/download/4.0.0/videocut4.0.0.tar)
+[Download](https://github.com/kanehekili/VideoCut/releases/download/4.0.1/videocut4.0.1.tar)
 
 MP2/MP4 Cutter for Linux on base of mpv and ffmpeg. Cutting is lossless, the target file will not be reencoded. 
 
@@ -198,7 +198,7 @@ Copy the .desktop file and change the exec line to "Exec= python3 .../VideoCut.p
 Opencv will not be displaying subtitles nor frametypes, and it is less precise than mpv.
 
 ### Changes 
-10.12.2026 (4.0.0)
+12.12.2026 (4.0.1)
 * ffmpeg 6.0 or newer is required. For older ffmpeg use a 3.x release.
 * remux6 is the only muxer: smart cut, free choice of the target codec and a hardware transcode (vaapi, qsv, nvenc, amf) for the exact cut.
 * remux5 is retired. Its source stays in the repository for reference, but it is no longer built, shipped or used.
