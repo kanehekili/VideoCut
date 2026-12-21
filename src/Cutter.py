@@ -18,6 +18,7 @@ import subprocess
 from subprocess import Popen
 import FFMPEGTools
 from FFMPEGTools import OSTools,FFmpegVersion
+from PyQt6 import QtCore
 
 Log=FFMPEGTools.Log
 FORMATS=FFMPEGTools.FORMATS
@@ -146,7 +147,7 @@ class FFMPEGCutter():
             ext = self.retrieveConcatExtension()
             fragment = self._getTempPath() + str(index) + ext
         Log.debug("generate file:%s", fragment)
-        self.say("Cutting part:" + str(index))
+        self.say(QtCore.QCoreApplication.translate("Cutter", "Cutting part:") + str(index))
         
         cmdExt = self._videoMode()
         audioMode = self._audioMode(self.MODE_CUT)
@@ -161,12 +162,12 @@ class FFMPEGCutter():
         cmdExt.extend(["-avoid_negative_ts", "1", "-shortest", fragment])
         cmd.extend(cmdExt)
         Log.debug("cut:%s", cmd)
-        prefix = "Cut part " + str(index) + ":"  
+        prefix = QtCore.QCoreApplication.translate("Cutter", "Cut part") + " " + str(index) + ":"
         try:
             for path in FFMPEGTools.executeAsync(cmd, self):
                 self.parseAndDispatch(prefix, path)
         except Exception as error:
-            self.say("Cutting part %s failed: %s " % (str(index), str(error)))
+            self.say(QtCore.QCoreApplication.translate("Cutter", "Cutting part %s failed: %s ") % (str(index), str(error)))
             self.warn("Error: %s" %(str(error)))
             self.runningProcess = None
             return False
@@ -370,7 +371,7 @@ class FFMPEGCutter():
         if self._fragmentCount == 1:
             return
 
-        self.say("Joining files...")
+        self.say(QtCore.QCoreApplication.translate("Cutter", "Joining files..."))
         
         with open(self._tmpCutList, 'w') as cutList:
             for index in range(0, self._fragmentCount):
@@ -383,19 +384,19 @@ class FFMPEGCutter():
             cmd.extend(["-map", "0"])
         cmd.append(self.targetPath())
         Log.info("join:%s", cmd)
-        prefix = "Join:"  
+        prefix = QtCore.QCoreApplication.translate("Cutter", "Join:")
         try:
             for path in FFMPEGTools.executeAsync(cmd, self):
                 self.parseAndDispatch(prefix, path)
                 # print(path,end="")
         except Exception as error:
-            self.say("join failed: %s" % (error))
+            self.say(QtCore.QCoreApplication.translate("Cutter", "join failed: %s") % (error))
             self.warn("join: %s" % (error));
             self.runningProcess = None
             return False
 
         self.runningProcess = None      
-        self.say("Films joined")
+        self.say(QtCore.QCoreApplication.translate("Cutter", "Films joined"))
         self._cleanup()
         return True
 
@@ -418,7 +419,7 @@ class FFMPEGCutter():
                 print ("<" + text.rstrip())   
         if "failed" in text:
             Log.error("FFmpeg error: %s", text)
-            self.say(prefix + " !Conversion failed!")
+            self.say(prefix + QtCore.QCoreApplication.translate("Cutter", " !Conversion failed!"))
             self.warn(text);
             return False
         else:
@@ -582,7 +583,7 @@ class VCCutter():
                 now = time.monotonic()
                 elapsed = int(now - start)
                 showProgress = elapsed >= 1
-                ok = self.parseAndDispatch("Cutting ", path, showProgress)
+                ok = self.parseAndDispatch(QtCore.QCoreApplication.translate("Cutter", "Cutting") + " ", path, showProgress)
                 if ok:
                     start = now
 
@@ -592,7 +593,7 @@ class VCCutter():
             self.runningProcess = None
             return False
         
-        self.say("Cutting done")
+        self.say(QtCore.QCoreApplication.translate("Cutter", "Cutting done"))
         self.runningProcess = None
         return True
     
@@ -635,7 +636,7 @@ class VCCutter():
             dts = m.group(3)
             progress = int(round(float(m.group(4))))
             if showProgress:
-                self.say(prefix + " Frame: %s Time: %s" % (frame, dts))
+                self.say(prefix + QtCore.QCoreApplication.translate("Cutter", " Frame: %s Time: %s") % (frame, dts))
                 self.config.messenger.progress(int(progress))
             else:
                 return False

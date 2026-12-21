@@ -1,7 +1,7 @@
 # VideoCut
-Version 4.0.1
+Version 4.1.0
 
-[Download](https://github.com/kanehekili/VideoCut/releases/download/4.0.1/videocut4.0.1.tar)
+[Download](https://github.com/kanehekili/VideoCut/releases/download/4.1.0/videocut4.1.0.tar)
 
 MP2/MP4 Cutter for Linux on base of mpv and ffmpeg. Cutting is lossless, the target file will not be reencoded. 
 
@@ -94,6 +94,41 @@ The cog icon at the toolbar will open the settings dialog, providing the followi
 * Use GL Widgets (mpv backend only). Needed for wayland. Default is on (works with X11 as well)
 
 Pressing one of the lightgreen "buttons" toggles the settings directly. 
+
+
+### User interface language
+The menus, tooltips and messages follow the language of your desktop. To pin them to a
+different one, add a `language` key to `~/.config/VideoCut/vc.ini`:
+
+```
+[videocut]
+language = de
+```
+
+German (`de`) and Ukrainian (`uk`) are translated. `fr` and `es` are prepared but still empty,
+so they show English until someone fills them in - as does any language without a catalog.
+The key is read at startup, so restart VideoCut after changing it.
+
+
+### Contributing a translation
+Translations live in `src/i18n` as Qt catalogs. Only the `.ts` sources are in git,
+the build compiles them. To add a language:
+
+1. Generate the template from the two translatable sources, `<code>` being the
+   language code (`pl`, `pt`, ...). `pylupdate6` comes with PyQt6:
+
+       cd src && pylupdate6 VideoCut.py Cutter.py --ts i18n/VideoCut_<code>.ts
+
+   A regional variant (`pt_BR`) is only worth its own file if it differs from the
+   base language - `VideoCut_pt.qm` already serves a `pt_BR` desktop.
+2. Fill in the `<translation>` elements. Qt Linguist (`linguist6` from `qt6-tools`)
+   is the comfortable way, a text editor does as well. Leave a translation empty
+   rather than guessing - empty falls back to the English source.
+3. Keep the `&` accelerators and the `%1` placeholders. A dropped placeholder
+   breaks the message at runtime.
+4. `gradle make_i18n` compiles every `.ts` into a `.qm` beside it.
+5. Test with `language = <code>` in `~/.config/VideoCut/vc.ini`, then open a pull
+   request with the `.ts` file.
 
 
 ### Languages
@@ -198,6 +233,9 @@ Copy the .desktop file and change the exec line to "Exec= python3 .../VideoCut.p
 Opencv will not be displaying subtitles nor frametypes, and it is less precise than mpv.
 
 ### Changes 
+21.12.2026
+* Supports multi language support. 
+
 12.12.2026 (4.0.1)
 * ffmpeg 6.0 or newer is required. For older ffmpeg use a 3.x release.
 * remux6 is the only muxer: smart cut, free choice of the target codec and a hardware transcode (vaapi, qsv, nvenc, amf) for the exact cut.

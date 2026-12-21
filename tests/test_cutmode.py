@@ -178,8 +178,11 @@ class CutModeSettingTest(unittest.TestCase):
                 self.assertEqual(model.smartcut, smart)
 
     def test_everyModeHasALabel(self):
+        model = SM.__new__(SM)  # tr() needs no Qt parent either
         for mode in SM.CUT_MODES:
-            self.assertIn(mode, SM.CUT_LABELS)
+            with self.subTest(mode):
+                model.cutMode = mode
+                self.assertTrue(model.cutModeLabel())
 
     def test_cycleVisitsEveryModeAndReturns(self):
         seen = []

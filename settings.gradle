@@ -2,7 +2,7 @@ rootProject.name = "videocut"
 
 // ── Release config ────────────────────────────────────────────────────────────
 // Edit version / pkgrelease here, then run:  gradle build_all
-gradle.ext.version    = "4.0.1"
+gradle.ext.version    = "4.1.0"
 gradle.ext.pkgrelease = "1"
 
 // ── Target distros ────────────────────────────────────────────────────────────

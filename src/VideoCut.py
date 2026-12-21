@@ -248,7 +248,7 @@ class LayoutWindow(QWidget):
         
         self.ui_Slider.setMinimum(0)
         self.ui_Slider.setMaximum(self.SLIDER_RESOLUTION)
-        self.ui_Slider.setToolTip("Video track")
+        self.ui_Slider.setToolTip(self.tr("Video track"))
         self.ui_Slider.setTickPosition(QtWidgets.QSlider.TickPosition.TicksAbove)
         self.ui_Slider.setTickInterval(0)
         
@@ -259,19 +259,19 @@ class LayoutWindow(QWidget):
         self.ui_Dial.setNotchesVisible(True)
         self.ui_Dial.setWrapping(False)
         self.ui_Dial.setNotchTarget(5.0)
-        self.ui_Dial.setToolTip("Fine tuning")
+        self.ui_Dial.setToolTip(self.tr("Fine tuning"))
         #styles don't work:
         #no gradients: self.ui_Dial.setStyleSheet("QDial { background-color: qradialgradient(cx:0, cy:0, radius: 1,fx:0.5, fy:0.5, stop:0 white, stop:1 green); }")
         self.setDialResolution(self.DIAL_RESOLUTION)
 
         self.ui_GotoField = VCSpinbox(self)
         self.ui_GotoField.setValue(0)
-        self.ui_GotoField.setToolTip("Goto Frame")
+        self.ui_GotoField.setToolTip(self.tr("Goto Frame"))
         
         self.ui_InfoLabel = QtWidgets.QLabel(self)
         self.ui_InfoLabel.setStyleSheet("QLabel { border: 1px solid darkgray; border-radius: 3px; color: inherit; background: lightblue} ");
         self.ui_InfoLabel.setText("")
-        self.ui_InfoLabel.setToolTip("Infos about the video position")
+        self.ui_InfoLabel.setToolTip(self.tr("Infos about the video position"))
         
         self.ui_QuickSearch = QtWidgets.QLabel(self)
         self.ui_QuickSearch.setStyleSheet("QLabel { border: 1px solid darkgray; border-radius: 3px; color: inherit; background: lightgreen} ");
@@ -287,7 +287,7 @@ class LayoutWindow(QWidget):
         self.ui_AudioModeLabel = QtWidgets.QLabel(self)
         self.ui_AudioModeLabel.setStyleSheet("QLabel { border: 1px solid darkgray; border-radius: 3px; color: inherit; background: lightgreen} ");
         self.ui_AudioModeLabel.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.ui_AudioModeLabel.setToolTip("Toggle if audio should be saved")
+        self.ui_AudioModeLabel.setToolTip(self.tr("Toggle if audio should be saved"))
         
         self.pixAudioOn = QtGui.QPixmap()
         self.pixAudioOn.load(ICOMAP.ico("audioOn"))
@@ -299,12 +299,12 @@ class LayoutWindow(QWidget):
         self.ui_CutModeLabel = QtWidgets.QLabel(self)
         self.ui_CutModeLabel.setStyleSheet("QLabel { border: 1px solid darkgray; border-radius: 3px; color: inherit; background: lightgreen} ");
         self.ui_CutModeLabel.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.ui_CutModeLabel.setToolTip("Toggle if exact or fast cut")
+        self.ui_CutModeLabel.setToolTip(self.tr("Toggle if exact or fast cut"))
         
         self.ui_BackendLabel = QtWidgets.QLabel(self)
         self.ui_BackendLabel.setStyleSheet("QLabel { border: 1px solid darkgray; border-radius: 3px; color: inherit; background: lightgreen} ");
         self.ui_BackendLabel.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
-        self.ui_BackendLabel.setToolTip("Toogle if precise remux or external ffmpeg")
+        self.ui_BackendLabel.setToolTip(self.tr("Toggle if precise remux or external ffmpeg"))
         
         self.statusBox = QtWidgets.QHBoxLayout()
         self.statusBox.addWidget(self.ui_QuickSearch)
@@ -330,7 +330,7 @@ class LayoutWindow(QWidget):
         self.buttonStop.setIcon(QtGui.QIcon(ICOMAP.ico("buttonStop")))
         self.buttonStop.setIconSize(QtCore.QSize(20, 20))
         self.buttonStop.setVisible(False)
-        self.buttonStop.setToolTip("Stop processing")
+        self.buttonStop.setToolTip(self.tr("Stop processing"))
         self.statusbar.addPermanentWidget(self.buttonStop, 0)
         self.setLayout(self.makeGridLayout())
         self.adjustSize()
@@ -393,7 +393,10 @@ class LayoutWindow(QWidget):
             item.setBackground(QtGui.QColor(255, 224, 224))
         self.ui_List.insertItem(rowIndex, item)
 
-        text = "%s <br> F: %s<br> T: %s" % (cutEntry.modeString, str(cutEntry.frameNumber), str(cutEntry.getTimeString()))
+        #green triangle or red square, from the default set - the flat cut icons
+        #do not tell start from stop at this size
+        symbol = ICOMAP.getDefault("startAction") if cutEntry.isStartMode() else ICOMAP.getDefault("stopAction")
+        text = '<img src="%s" height="14"> <br> F: %s<br> T: %s' % (symbol, str(cutEntry.frameNumber), str(cutEntry.getTimeString()))
         marker = QtWidgets.QLabel(text)
         marker.setStyleSheet("QLabel {color:black;}")
         marker.setWordWrap(False)
@@ -449,22 +452,22 @@ class LayoutWindow(QWidget):
     def setQuickSearchState(self, quick):
         if quick:
             self.ui_QuickSearch.setPixmap(self.pixFastSearchOn)
-            self.ui_QuickSearch.setToolTip("Toggle for frame exact search")
+            self.ui_QuickSearch.setToolTip(self.tr("Toggle for frame exact search"))
         else:
             self.ui_QuickSearch.setPixmap(self.pixFastSearchOff)
-            self.ui_QuickSearch.setToolTip("Toggle for fast I frame search")
+            self.ui_QuickSearch.setToolTip(self.tr("Toggle for fast I frame search"))
      
     def _hookListActions(self):
         # TOO bad-the list model -should be here... 
         #rmAction = QtGui.QAction(QtGui.QIcon('icons/close-x.png'), 'Delete', self)
-        rmAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("rmAction")), 'Delete', self)
+        rmAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("rmAction")), self.tr('Delete'), self)
         
         rmAction.triggered.connect(self._removeMarker)
         #rmAllAction = QtGui.QAction(QtGui.QIcon('icons/clear-all.png'), 'Remove all', self)
-        rmAllAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("rmAllAction")), 'Remove all', self)
+        rmAllAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("rmAllAction")), self.tr('Remove all'), self)
         rmAllAction.triggered.connect(self.purgeMarker)
         #self.gotoAction = QtGui.QAction(QtGui.QIcon('icons/go-next.png'), 'Goto', self)
-        self.gotoAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("gotoAction")), 'Goto', self)
+        self.gotoAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("gotoAction")), self.tr('Goto'), self)
         self.gotoAction.triggered.connect(self._gotoFromMarker)
   
         # menus      
@@ -566,49 +569,49 @@ class MainFrame(QtWidgets.QMainWindow):
     
     def initUI(self):
         
-        self.exitAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("buttonStop")), 'Exit', self)
+        self.exitAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("buttonStop")), self.tr('Exit'), self)
         self.exitAction.setShortcut('Ctrl+Q')
         self.exitAction.triggered.connect(QApplication.quit)
-        
-        self.loadAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("loadAction")), 'Load Video', self)
+
+        self.loadAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("loadAction")), self.tr('Load Video'), self)
         self.loadAction.setShortcut('Ctrl+L')
         self.loadAction.triggered.connect(self.loadFile)
 
-        self.startAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("startAction")), 'Include from here', self)
+        self.startAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("startAction")), self.tr('Include from here'), self)
         self.startAction.setShortcut('Ctrl+G')
         self.startAction.triggered.connect(self._videoController.addStartMarker)
 
-        self.stopAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("stopAction")), 'Exclude from here', self)
+        self.stopAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("stopAction")), self.tr('Exclude from here'), self)
         self.stopAction.setShortcut('Ctrl+H')
         self.stopAction.triggered.connect(self._videoController.addStopMarker)
-        
-        self.saveAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("saveAction")), 'Save the video', self)
+
+        self.saveAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("saveAction")), self.tr('Save the video'), self)
         self.saveAction.setShortcut('Ctrl+S')
         self.saveAction.triggered.connect(self.saveVideo)
-        
-        self.infoAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("infoAction")), 'Codec info', self)
+
+        self.infoAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("infoAction")), self.tr('Codec info'), self)
         self.infoAction.setShortcut('Ctrl+I')
         self.infoAction.triggered.connect(self.showCodecInfo)
-        
-        self.playAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("playStart")), 'Play video', self)
+
+        self.playAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("playStart")), self.tr('Play video'), self)
         self.playAction.setShortcut('Ctrl+P')
         self.playAction.triggered.connect(self.playVideo)
-        
-        self.photoAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("photoAction")), 'Take screenshot', self)
+
+        self.photoAction = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("photoAction")), self.tr('Take screenshot'), self)
         self.photoAction.setShortcut('Ctrl+P')
         self.photoAction.triggered.connect(self.takeScreenShot)
         
         '''
         the settings menues
         '''
-        self.mediaSettings = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("mediaSettings")), "Output settings", self)
+        self.mediaSettings = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("mediaSettings")), self.tr("Output settings"), self)
         self.mediaSettings.setShortcut('Ctrl+T')
         self.mediaSettings.triggered.connect(self.openMediaSettings)
 
         '''
         audio language selection
         '''
-        self.langSettings = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("langSettings")), "Language settings", self)
+        self.langSettings = QtGui.QAction(QtGui.QIcon(ICOMAP.ico("langSettings")), self.tr("Language settings"), self)
         self.langSettings.setShortcut('Ctrl+L')
         self.langSettings.triggered.connect(self.openLanguageSettings)
 
@@ -733,7 +736,7 @@ class MainFrame(QtWidgets.QMainWindow):
 
     def showWarning(self, aMessage):
         pad = '\t'
-        QtWidgets.QMessageBox.warning(self, "Warning!", aMessage + pad)
+        QtWidgets.QMessageBox.warning(self, self.tr("Warning!"), aMessage + pad)
     
     def enableControls(self, enable):
         self._widgets.enableUserActions(enable)
@@ -751,7 +754,7 @@ class MainFrame(QtWidgets.QMainWindow):
     #-------- ACTIONS ----------
     def loadFile(self):
         initalPath =self._videoController.getSourceDir()
-        result = QtWidgets.QFileDialog.getOpenFileName(parent=self, directory=initalPath, caption="Load Video");
+        result = QtWidgets.QFileDialog.getOpenFileName(parent=self, directory=initalPath, caption=self.tr("Load Video"));
         if result[0]:
             fn = self.__encodeQString(result)
             self._widgets.clearMarkerList()
@@ -762,15 +765,15 @@ class MainFrame(QtWidgets.QMainWindow):
         initalPath = self._videoController.getSourceFile()#The original filename...
         targetPath = self._videoController.getTargetFile()
         if not targetPath:
-            self.showWarning("Can't process file!")
+            self.showWarning(self.tr("Can't process file!"))
             return
         extn = self._videoController.getAllowedExtensions()
-        fileFilter = "Video Files (%s);;All Files(*.*)" % extn
-        result = QtWidgets.QFileDialog.getSaveFileName(parent=self, directory=targetPath, filter=fileFilter, caption="Save Video");
+        fileFilter = self.tr("Video Files (%s)") % extn + ";;" + self.tr("All Files (*.*)")
+        result = QtWidgets.QFileDialog.getSaveFileName(parent=self, directory=targetPath, filter=fileFilter, caption=self.tr("Save Video"));
         if result[0]:
             fn = self.__encodeQString(result)
             if initalPath == fn:
-                self.showWarning("Can't overwrite source file!")
+                self.showWarning(self.tr("Can't overwrite source file!"))
                 return;
             #only when the source actually has subtitles the target can't hold
             hint = self._videoController.subtitleLossHint(fn)
@@ -861,7 +864,7 @@ class MainFrame(QtWidgets.QMainWindow):
     def __getInfoDialog(self, text):
         dlg = QtWidgets.QDialog(self)
         dlg.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
-        dlg.setWindowTitle("Video Infos")
+        dlg.setWindowTitle(self.tr("Video Infos"))
         layout = QtWidgets.QVBoxLayout(dlg)
         label = QtWidgets.QLabel(text)
         label.sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Expanding)
@@ -875,7 +878,7 @@ class MainFrame(QtWidgets.QMainWindow):
         dlg = QtWidgets.QMessageBox(self)
         dlg.setIcon(QtWidgets.QMessageBox.Icon.Warning)
         dlg.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
-        dlg.setWindowTitle("Error")
+        dlg.setWindowTitle(self.tr("Error"))
         dlg.setText(text)
         dlg.setInformativeText(infoText)
         dlg.setDetailedText(detailedText)
@@ -890,7 +893,7 @@ class MainFrame(QtWidgets.QMainWindow):
         dlg = QtWidgets.QMessageBox(self)
         dlg.setIcon(QtWidgets.QMessageBox.Icon.Information)
         dlg.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
-        dlg.setWindowTitle("Notice")
+        dlg.setWindowTitle(self.tr("Notice"))
         dlg.setText(text)
         dlg.setInformativeText(infoText)
         dlg.setStandardButtons(QtWidgets.QMessageBox.StandardButton.Ok)
@@ -919,7 +922,6 @@ class SettingsModel(QtCore.QObject):
     CUT_SMART = "smart"
     CUT_EXACT = "exact"
     CUT_MODES = (CUT_FAST, CUT_SMART, CUT_EXACT)
-    CUT_LABELS = {CUT_FAST:"Fast", CUT_SMART:"Smart", CUT_EXACT:"Exact"}
 
     def __init__(self, mainframe):
         # keep flags- save them later
@@ -955,8 +957,14 @@ class SettingsModel(QtCore.QObject):
     def smartcut(self):
         return self.cutMode == self.CUT_SMART
 
+    #the label the cut mode shows - translated at call time, not at import
+    def cutModeLabel(self):
+        labels = {self.CUT_FAST: self.tr("Fast"), self.CUT_SMART: self.tr("Smart"),
+                  self.CUT_EXACT: self.tr("Exact")}
+        return labels[self.cutMode]
+
     def sync(self):
-        cutmode = self.CUT_LABELS[self.cutMode]
+        cutmode = self.cutModeLabel()
         mode = "FFMPEG"
         audio = self.mainFrame._widgets.pixAudioOn
         if self.fastRemux:
@@ -1052,13 +1060,13 @@ class SettingsDialog(QtWidgets.QDialog):
 
     def init_ui(self):
         self.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
-        self.setWindowTitle("Settings")
+        self.setWindowTitle(self.tr("Settings"))
 
         outBox = QtWidgets.QVBoxLayout()
         # outBox.addStretch(1)
         self.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Expanding)
         versionBox = QtWidgets.QHBoxLayout()
-        lbl = QtWidgets.QLabel("Version:")
+        lbl = QtWidgets.QLabel(self.tr("Version:"))
         ver = QtWidgets.QLabel(Version)
         versionBox.addStretch(1)
         versionBox.addWidget(lbl)
@@ -1083,15 +1091,15 @@ class SettingsDialog(QtWidgets.QDialog):
         self.cutModeGroup = QtWidgets.QButtonGroup(self)
         self.cutModeButtons = {}
         for mode, text, tip in (
-                (SettingsModel.CUT_FAST, "Fast cut",
-                 "Cuts at the nearest I-frame. Lossless and quickest, but the cut "
-                 "can sit up to a GOP away from the mark"),
-                (SettingsModel.CUT_SMART, "Smart cut",
-                 "Frame exact. Only the first and last GOP are re-encoded, the rest "
-                 "is copied"),
-                (SettingsModel.CUT_EXACT, "Exact cut (Reencode, slow!)",
-                 "Frame exact by re-encoding every frame. Slowest, and the video "
-                 "codec becomes the target container's")):
+                (SettingsModel.CUT_FAST, self.tr("Fast cut"),
+                 self.tr("Cuts at the nearest I-frame. Lossless and quickest, but the cut "
+                         "can sit up to a GOP away from the mark")),
+                (SettingsModel.CUT_SMART, self.tr("Smart cut"),
+                 self.tr("Frame exact. Only the first and last GOP are re-encoded, the rest "
+                         "is copied")),
+                (SettingsModel.CUT_EXACT, self.tr("Exact cut (Reencode, slow!)"),
+                 self.tr("Frame exact by re-encoding every frame. Slowest, and the video "
+                         "codec becomes the target container's"))):
             rb = QtWidgets.QRadioButton(text)
             rb.setToolTip(tip)
             rb.setChecked(self.model.cutMode == mode)
@@ -1100,48 +1108,48 @@ class SettingsDialog(QtWidgets.QDialog):
             encodeBox.addWidget(rb)
             rb.toggled.connect(lambda checked, m=mode: self.on_cutModeChanged(m, checked))
 
-        self.check_gpu = QtWidgets.QCheckBox("Use GPU for the exact cut")
-        self.check_gpu.setToolTip("Decode and encode on the graphics card where it can. "
-                                  "Falls back to software without saying much. Only the "
-                                  "exact cut uses it - the smart cut stays in software")
+        self.check_gpu = QtWidgets.QCheckBox(self.tr("Use GPU for the exact cut"))
+        self.check_gpu.setToolTip(self.tr("Decode and encode on the graphics card where it can. "
+                                          "Falls back to software without saying much. Only the "
+                                          "exact cut uses it - the smart cut stays in software"))
         self.check_gpu.setChecked(self.model.useGpu)
         self.check_gpu.setEnabled(self.model.reencoding)
         self.check_gpu.stateChanged.connect(self.on_useGpuChanged)
         encodeBox.addWidget(self.check_gpu)
-        self.exRemux = QtWidgets.QCheckBox("VideoCut Muxer")
-        self.exRemux.setToolTip("Uses the fast remux code instead of ffmpeg commandline")
+        self.exRemux = QtWidgets.QCheckBox(self.tr("VideoCut Muxer"))
+        self.exRemux.setToolTip(self.tr("Uses the fast remux code instead of ffmpeg commandline"))
         self.exRemux.setChecked(self.model.fastRemux)
         self.exRemux.stateChanged.connect(self.on_fastRemuxChanged)
 
-        self.muteAudio = QtWidgets.QCheckBox("Mute audio - Video only")
-        self.muteAudio.setToolTip("Cut the video without any audio tracks")
+        self.muteAudio = QtWidgets.QCheckBox(self.tr("Mute audio - Video only"))
+        self.muteAudio.setToolTip(self.tr("Cut the video without any audio tracks"))
         self.muteAudio.setChecked(self.model.muteAudio)
         self.muteAudio.stateChanged.connect(self._onAudioChanged)  
 
-        self.quickSearch= QtWidgets.QCheckBox("Quick search -I frames only")
-        self.quickSearch.setToolTip("Slider searches for I frames (Fast for 4K)")
+        self.quickSearch= QtWidgets.QCheckBox(self.tr("Quick search -I frames only"))
+        self.quickSearch.setToolTip(self.tr("Slider searches for I frames (Fast for 4K)"))
         self.quickSearch.setChecked(self.model.quickSearch)
         self.quickSearch.stateChanged.connect(self._onQSearchChanged)
         
-        self.showSub = QtWidgets.QCheckBox("Show subtitles")
-        self.showSub.setToolTip("Toggle show subtitles (mpv only)")
+        self.showSub = QtWidgets.QCheckBox(self.tr("Show subtitles"))
+        self.showSub.setToolTip(self.tr("Toggle show subtitles (mpv only)"))
         self.showSub.setChecked(self.model.showSubid>0)
         self.showSub.stateChanged.connect(self._onSubChanged)
         
-        self.showGL = QtWidgets.QCheckBox("Use GL Widgets(mpv only) Restart required")
-        self.showGL.setToolTip("Use GL widgets - must be activated for wayland\n Restart app on change")
+        self.showGL = QtWidgets.QCheckBox(self.tr("Use GL Widgets(mpv only) Restart required"))
+        self.showGL.setToolTip(self.tr("Use GL widgets - must be activated for wayland\n Restart app on change"))
         self.showGL.setChecked(self.model.showGL>0)
         self.showGL.stateChanged.connect(self._onGLChanged)        
 
 
-        lbl = QtWidgets.QLabel("< Icon theme. Restart required")
+        lbl = QtWidgets.QLabel(self.tr("< Icon theme. Restart required"))
         self.setIconTheme = QtWidgets.QComboBox()
         themes=ICOMAP.themes()
         for item in themes:
             self.setIconTheme.addItem(item)
         self.setIconTheme.setCurrentText(self.model.iconSet)
         self.setIconTheme.currentTextChanged.connect(self._onIconThemeChanged)
-        self.setIconTheme.setToolTip("Select icon theme - restart to take effect")
+        self.setIconTheme.setToolTip(self.tr("Select icon theme - restart to take effect"))
         comboBox= QtWidgets.QHBoxLayout()
         comboBox.addWidget(self.setIconTheme)
         comboBox.addWidget(lbl)
@@ -1215,7 +1223,7 @@ class LanguageSettingsDialog(QtWidgets.QDialog):
     
     def init_ui(self):
         self.setWindowModality(QtCore.Qt.WindowModality.WindowModal)
-        self.setWindowTitle("Language")
+        self.setWindowTitle(self.tr("Language"))
         frame1 = QtWidgets.QFrame()
         frame1.setFrameStyle(QtWidgets.QFrame.Shape.Box | QtWidgets.QFrame.Shadow.Sunken)
         frame1.setLineWidth(1)
@@ -1242,7 +1250,7 @@ class LanguageSettingsDialog(QtWidgets.QDialog):
         hBox.addLayout(vBox, 0)
         
         btnHBox = QtWidgets.QHBoxLayout()
-        self.lbl = QtWidgets.QLabel("3 Languages max")
+        self.lbl = QtWidgets.QLabel(self.tr("3 Languages max"))
         pix = QtGui.QPixmap()
         #pix.load("icons/info.png")
         pix.load(ICOMAP.ico("infoAction"))
@@ -1334,7 +1342,7 @@ class LanguageSettingsDialog(QtWidgets.QDialog):
     def setModelData(self):
         if len(self.avail) == 0:
             item = QtWidgets.QListWidgetItem()                
-            item.setText("No language data available")
+            item.setText(self.tr("No language data available"))
             self.listWidget.addItem(item)
             return 0
         primMix = [None, None, None]
@@ -1459,7 +1467,7 @@ class VideoControl(QtCore.QObject):
         ext = OSTools().getExtension(path, withDot=False)
         if self.streamData.subtitlesSurviveIn(ext):
             return None
-        return "%s cannot store %s subtitles - the cut will have none." % (
+        return self.tr("%s cannot store %s subtitles - the cut will have none.") % (
             ext.upper(), self.streamData.subtitleCodec())
     
     def getLanguages(self):
@@ -1468,7 +1476,7 @@ class VideoControl(QtCore.QObject):
     def displayWarningMessage(self):
         if self.lastError is None:
             return
-        self.gui.showWarning(self.lastError+"\nCheck log in .config/VideoCut for details")
+        self.gui.showWarning(self.lastError + "\n" + self.tr("Check log in .config/VideoCut for details"))
         self.lastError = None
         
     #-- Menu handling ---    
@@ -1481,9 +1489,9 @@ class VideoControl(QtCore.QObject):
             self.currentPath = OSTools().getPathWithoutExtension(filePath);
             self._currentFile=filePath 
             if not self.streamData:
-                raise Exception('Invalid file')
+                raise Exception(self.tr('Invalid file'))
             if self.streamData.getVideoStream() is None:
-                raise Exception('Audio-only files are not supported')
+                raise Exception(self.tr('Audio-only files are not supported'))
 
             QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
             self.player = VideoPlugin.initPlayer(filePath, self.streamData)
@@ -1499,7 +1507,7 @@ class VideoControl(QtCore.QObject):
         except Exception as ex:
             Log.exception("Setting file")
             if not OSTools().fileExists(filePath):
-                self.lastError = "File not found"
+                self.lastError = self.tr("File not found")
             else:
                 self.lastError = str(ex)
             
@@ -1518,7 +1526,7 @@ class VideoControl(QtCore.QObject):
         QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
         pos=self.player.getCurrentFrameNumber()
         self._createVideoCutEntry(pos,VideoCutEntry.MODE_START)
-        self.statusbar().say("Start video")
+        self.statusbar().say(self.tr("Start video"))
         QApplication.restoreOverrideCursor()
 
     def addStopMarker(self):
@@ -1526,7 +1534,7 @@ class VideoControl(QtCore.QObject):
         QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
         pos=self.player.getCurrentFrameNumber()
         self._createVideoCutEntry(pos,VideoCutEntry.MODE_STOP)
-        self.statusbar().say("Stop video")
+        self.statusbar().say(self.tr("Stop video"))
         QApplication.restoreOverrideCursor()
 
     def _createVideoCutEntry(self, pos, mode):
@@ -1560,7 +1568,7 @@ class VideoControl(QtCore.QObject):
         VideoPlugin.showFirstFrame()
         #messages are not ready here...
         self.restoreVideoCuts()
-        self.statusbar().say(("Ready"))
+        self.statusbar().say(self.tr("Ready"))
         
 
     def restoreVideoCuts(self):
@@ -1657,17 +1665,17 @@ class VideoControl(QtCore.QObject):
         self._worker.wait()
         self._worker=None
         if self.cutter is None or self.cutter.wasAborted():
-            self.gui.getMessageDialog("Operation failed", "Cut aborted").show()
+            self.gui.getMessageDialog(self.tr("Operation failed"), self.tr("Cut aborted")).show()
         elif self.cutter.hasErrors():
-            self.lastError = "Remux failed: %s " % (self.cutter.getErrors()[0])
+            self.lastError = self.tr("Remux failed: %s ") % (self.cutter.getErrors()[0])
             self.displayWarningMessage()
         elif msg is not None:
-            self.lastError = "Remux failed: %s " % (msg)
+            self.lastError = self.tr("Remux failed: %s ") % (msg)
             self.displayWarningMessage()
         else:
             dx = time() - self.cutTimeStart
             delta = Cutter.timedeltaToFFMPEGString(timedelta(seconds=dx))
-            self.gui.getMessageDialog("Operation done", "Cutting time: %s" % delta,).show()
+            self.gui.getMessageDialog(self.tr("Operation done"), self.tr("Cutting time: %s") % delta,).show()
         self.cutter = None 
 
     '''
@@ -1772,7 +1780,7 @@ class VideoControl(QtCore.QObject):
         index=self.player.getCurrentFrameNumber()
         path = self.currentPath+str(int(index))+'.jpg'
         if self.player.takeScreenShot(path):
-            self.gui.getMessageDialog("Screenshot saved at:", path).show()
+            self.gui.getMessageDialog(self.tr("Screenshot saved at:"), path).show()
              
     def toggleVideoPlay(self):
         if self.streamData is None:
@@ -1799,7 +1807,7 @@ class VideoControl(QtCore.QObject):
         s = int(timeMS / 1000)
         ms = int(timeMS % 1000)
         ts = '{:02}:{:02}:{:02}.{:03}'.format(s // 3600, s % 3600 // 60, s % 60, ms)
-        out = "<b>Frame:</b> %08d of %d <b>Time:</b> %s " % (frameNbr, int(frameCount) , ts)
+        out = self.tr("<b>Frame:</b> %08d of %d <b>Time:</b> %s ") % (frameNbr, int(frameCount) , ts)
         if not frameCount:
             sliderPos=0
         else:
@@ -1847,7 +1855,7 @@ class LongRunningOperation(QtCore.QThread):
             self.function(*self.arguments)
         except Exception as ex:
             Log.exception("***Error in LongRunningOperation***")
-            self.msg = "Error while converting: "+str(ex)
+            self.msg = self.tr("Error while converting: ")+str(ex)
         finally:
             self.signal.emit()
 
@@ -1983,7 +1991,24 @@ def parseOptions(args):
         else:
             print("Undef:",o) 
     return res
-                                           
+
+
+def _installTranslators(app):
+    """UI language: 'language' in vc.ini wins, else the system locale. There is no
+    setting for it - who wants another language writes language = fr into vc.ini"""
+    name = vc_config.get("language", "")
+    loc = QtCore.QLocale(name) if name else QtCore.QLocale.system()
+    qtDir = QtCore.QLibraryInfo.path(QtCore.QLibraryInfo.LibraryPath.TranslationsPath)
+    i18nDir = OSTools().joinPathes(OSTools().getWorkingDirectory(), "i18n")
+    app._translators = []  # installTranslator keeps no reference of its own
+    for catalog, directory in (("VideoCut", i18nDir), ("qtbase", qtDir)):
+        translator = QtCore.QTranslator()
+        if translator.load(loc, catalog, "_", directory, ".qm"):
+            app.installTranslator(translator)
+            app._translators.append(translator)
+    Log.info("UI language: %s", loc.name())
+
+
 def main():
     try:
         global WIN
@@ -2011,7 +2036,8 @@ def main():
         # Set the application name (this sets WM_CLASS)
         app.setApplicationName("VideoCut")
         # Link to your desktop file (important for GNOME)
-        app.setDesktopFileName("VideoCut")        
+        app.setDesktopFileName("VideoCut")
+        _installTranslators(app)
         app.setWindowIcon(getAppIcon())
         VideoPlugin=setUpVideoPlugin(res["mpv"])
         VideoPlugin.gpuMode(res["virtual"])

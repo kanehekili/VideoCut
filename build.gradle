@@ -48,6 +48,11 @@ def stageSources = { File dst, String qtplatform ->
         from("src/ffmpeg/src") { include "remux6.c", "vc*.c", "vc*.h", "makefile" }
         into "${dst}/ffmpeg/src"
     }
+    //only the compiled catalogs ship - make_i18n produces them from src/i18n/*.ts
+    copy {
+        from("src/i18n") { include "*.qm" }
+        into "${dst}/i18n"
+    }
     copy { from "build/VideoCut.desktop" into dst }
     copy { from "build/makefile"         into dst }
 }
@@ -57,7 +62,7 @@ def stageSources = { File dst, String qtplatform ->
 // debian/rules and the app entry point have to stay executable.
 def makeTar = { File tarFile, String arcName, File sourceDir ->
     def execFiles = "${arcName}/*.sh,${arcName}/debian/rules,${arcName}/VideoCut.py"
-    ant.tar(destfile: tarFile) {
+    new groovy.ant.AntBuilder().tar(destfile: tarFile) {
         tarfileset(dir: sourceDir.parent, includes: "${arcName}/**", excludes: execFiles)
         tarfileset(dir: sourceDir.parent, includes: execFiles, filemode: "755")
     }
@@ -121,6 +126,27 @@ tasks.register("updateMPV") {
         ["wget", "-O", "src/lib/mpv.py",
          "https://raw.githubusercontent.com/jaseg/python-mpv/main/mpv.py"]
             .execute().waitFor()
+    }
+}
+
+// ── translations ──────────────────────────────────────────────────────────────
+
+tasks.register("make_i18n") {
+    description = "Compile src/i18n/*.ts into .qm catalogs (needs lrelease from qt6-tools)"
+    group       = "packaging"
+    doLast {
+        def sources = fileTree("src/i18n") { include "*.ts" }.files.sort()
+        if (sources.isEmpty()) {
+            throw new GradleException("no .ts files in src/i18n - nothing to compile")
+        }
+        sources.each { ts ->
+            def qm = ts.path.replaceAll(/\.ts$/, ".qm")
+            def proc = ["lrelease", ts.path, "-qm", qm].execute()
+            proc.waitForProcessOutput(System.out, System.err)
+            if (proc.exitValue() != 0 || !file(qm).isFile()) {
+                throw new GradleException("lrelease failed for ${ts.name} - install qt6-tools")
+            }
+        }
     }
 }
 
@@ -244,8 +270,12 @@ tasks.register("clean") {
 }
 
 // "clean" wipes dist/ - so whenever it is part of the build, it runs first
-tasks.matching { t -> t.name.startsWith("build_") || t.name in ["update_readme", "updateMPV"] }
+tasks.matching { t -> t.name.startsWith("build_") || t.name in ["update_readme", "updateMPV", "make_i18n"] }
      .configureEach { mustRunAfter "clean" }
+
+// every package stages src/i18n/*.qm - they have to exist before it does
+tasks.matching { t -> t.name.startsWith("build_") && t.name != "build_all" }
+     .configureEach { mustRunAfter "make_i18n" }
 
 tasks.register("build_all") {
     description = "Build all packages: AUR, DEB x${distros.count { it.value.type == 'ubuntu' }}"
@@ -253,6 +283,7 @@ tasks.register("build_all") {
     dependsOn "clean"
     dependsOn "updateMPV"
     dependsOn "update_readme"
+    dependsOn "make_i18n"
     dependsOn tasks.matching { t -> t.name.startsWith("build_") && t.name != "build_all" }
     doLast { delete file("${outDir}/stage") }
 }
